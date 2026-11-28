@@ -92,29 +92,36 @@ class NavigasiBawahPustakoo extends StatelessWidget {
   Widget build(BuildContext context) {
     final totalMenu = label.length;
 
-    return Material(
-      color: Colors.white,
-      child: SafeArea(
-        top: false,
-        child: SizedBox(
-          height: 70,
-          child: Row(
-            children: List.generate(totalMenu, (index) {
-              return Expanded(
-                child: NavigasiBawahPustakooItem(
-                  index: index,
-                  totalMenu: totalMenu,
-                  onTap: onTap[index],
-                  ikon: ikon[index],
-                  ukuranIkon: 30,
-                  label: label[index],
-                  aktif: index == indexAktif,
-                ),
-              );
-            }),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final ukuranIkon = constraints.maxWidth < 360 ? 24.0 : 30.0;
+        final tinggiNavigasi = constraints.maxWidth < 360 ? 64.0 : 70.0;
+
+        return Material(
+          color: Colors.white,
+          child: SafeArea(
+            top: false,
+            child: SizedBox(
+              height: tinggiNavigasi,
+              child: Row(
+                children: List.generate(totalMenu, (index) {
+                  return Expanded(
+                    child: NavigasiBawahPustakooItem(
+                      index: index,
+                      totalMenu: totalMenu,
+                      onTap: onTap[index],
+                      ikon: ikon[index],
+                      ukuranIkon: ukuranIkon,
+                      label: label[index],
+                      aktif: index == indexAktif,
+                    ),
+                  );
+                }),
+              ),
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
