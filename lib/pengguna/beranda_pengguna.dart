@@ -1118,18 +1118,28 @@ class _BerandaOrangTuaState extends State<BerandaOrangTua> {
             'Belum ada cerita yang diterbitkan saat ini.',
           )
         else
-          GridView.builder(
-            shrinkWrap: true,
-            padding: EdgeInsets.zero,
-            physics: const NeverScrollableScrollPhysics(),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              crossAxisSpacing: 16,
-              mainAxisSpacing: 18,
-              childAspectRatio: 0.62,
-            ),
-            itemCount: rekomendasi.length,
-            itemBuilder: (context, i) => _kartuBuku(rekomendasi[i]),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final jumlahKolom = constraints.maxWidth >= 900
+                  ? 4
+                  : constraints.maxWidth >= 620
+                      ? 3
+                      : 2;
+
+              return GridView.builder(
+                shrinkWrap: true,
+                padding: EdgeInsets.zero,
+                physics: const NeverScrollableScrollPhysics(),
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: jumlahKolom,
+                  crossAxisSpacing: 16,
+                  mainAxisSpacing: 18,
+                  childAspectRatio: jumlahKolom == 2 ? 0.62 : 0.70,
+                ),
+                itemCount: rekomendasi.length,
+                itemBuilder: (context, i) => _kartuBuku(rekomendasi[i]),
+              );
+            },
           ),
       ],
     );

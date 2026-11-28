@@ -37,7 +37,15 @@ class _LaporanPageState extends State<LaporanPage> {
   List<Map<String, dynamic>> _misi = [];
   List<Map<String, dynamic>> _aktivitas = [];
   List<double> _distribusiHarian = List<double>.filled(7, 0);
-  List<String> _labelHari = const ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
+  List<String> _labelHari = const [
+    'Sen',
+    'Sel',
+    'Rab',
+    'Kam',
+    'Jum',
+    'Sab',
+    'Min'
+  ];
 
   @override
   void initState() {
@@ -93,9 +101,8 @@ class _LaporanPageState extends State<LaporanPage> {
 
       final hasilKategori = await supabase.from('kategori').select('id, nama');
 
-      final hasilKuis = await supabase
-          .from('kuis')
-          .select('id, buku_id, judul');
+      final hasilKuis =
+          await supabase.from('kuis').select('id, buku_id, judul');
 
       final hasilAnak = await supabase.from('anak').select('id');
 
@@ -157,15 +164,15 @@ class _LaporanPageState extends State<LaporanPage> {
           anakAktif.add(baris['anak_id'].toString());
         }
 
-        final idBuku =
-            petaKuis[baris['kuis_id']?.toString()] ?? '';
+        final idBuku = petaKuis[baris['kuis_id']?.toString()] ?? '';
 
         if (idBuku.isEmpty) continue;
 
         perBuku.putIfAbsent(idBuku, () => []).add(baris);
       }
 
-      final rataRata = riwayat.isEmpty ? 0 : (totalNilai / riwayat.length).round();
+      final rataRata =
+          riwayat.isEmpty ? 0 : (totalNilai / riwayat.length).round();
 
       final jumlahDiterbitkan = hasilBuku
           .where((item) => item['status']?.toString() == 'diterbitkan')
@@ -188,9 +195,8 @@ class _LaporanPageState extends State<LaporanPage> {
           (a, b) => (b['dibaca'] as int).compareTo(a['dibaca'] as int),
         );
 
-      final puncak = daftarPopuler.isEmpty
-          ? 1
-          : daftarPopuler.first['dibaca'] as int;
+      final puncak =
+          daftarPopuler.isEmpty ? 1 : daftarPopuler.first['dibaca'] as int;
 
       for (final item in daftarPopuler) {
         item['persen'] = (item['dibaca'] as int) / puncak;
@@ -200,10 +206,10 @@ class _LaporanPageState extends State<LaporanPage> {
       final daftarSkor = perBuku.entries.map((entri) {
         final buku = petaBuku[entri.key] ?? <String, dynamic>{};
         final idKategori = buku['kategori_id']?.toString() ?? '';
-        final nilai = entri.value.map((baris) => desimal(baris['nilai'])).toList();
-        final rata = nilai.isEmpty
-            ? 0.0
-            : nilai.reduce((a, b) => a + b) / nilai.length;
+        final nilai =
+            entri.value.map((baris) => desimal(baris['nilai'])).toList();
+        final rata =
+            nilai.isEmpty ? 0.0 : nilai.reduce((a, b) => a + b) / nilai.length;
         final lulus = nilai.isEmpty
             ? 0.0
             : nilai.where((n) => n >= 75).length / nilai.length * 100;
@@ -244,12 +250,20 @@ class _LaporanPageState extends State<LaporanPage> {
         hitungHarian[6 - selisih] += 1;
       }
 
-      final tertinggiHarian = hitungHarian.fold<int>(0, (a, b) => a > b ? a : b);
+      final tertinggiHarian =
+          hitungHarian.fold<int>(0, (a, b) => a > b ? a : b);
 
       final labelHari = List<String>.generate(7, (i) {
         final tanggal = hariIni.subtract(Duration(days: 6 - i));
-        return const ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'][
-            tanggal.weekday - 1];
+        return const [
+          'Sen',
+          'Sel',
+          'Rab',
+          'Kam',
+          'Jum',
+          'Sab',
+          'Min'
+        ][tanggal.weekday - 1];
       });
 
       setState(() {
@@ -326,17 +340,14 @@ class _LaporanPageState extends State<LaporanPage> {
 
         _distribusiHarian = tertinggiHarian == 0
             ? List<double>.filled(7, 0)
-            : hitungHarian
-                .map((jumlah) => jumlah / tertinggiHarian)
-                .toList();
+            : hitungHarian.map((jumlah) => jumlah / tertinggiHarian).toList();
         _labelHari = labelHari;
 
         _misi = hasilMisi.map<Map<String, dynamic>>((item) {
           return {
             'judul': teks(item['judul'], 'Misi'),
             'persen': 0.0,
-            'catatan':
-                'Target ${angka(item['target'])} • '
+            'catatan': 'Target ${angka(item['target'])} • '
                 '${angka(item['hadiah_poin'])} poin',
           };
         }).toList();
@@ -711,9 +722,7 @@ class _LaporanPageState extends State<LaporanPage> {
           height: 18,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: peringkat == 1
-                ? GayaAdmin.krem
-                : const Color(0xFFF1F5F9),
+            color: peringkat == 1 ? GayaAdmin.krem : const Color(0xFFF1F5F9),
             borderRadius: BorderRadius.circular(5),
           ),
           child: Text(
@@ -721,9 +730,8 @@ class _LaporanPageState extends State<LaporanPage> {
             style: TextStyle(
               fontSize: 9,
               fontWeight: FontWeight.bold,
-              color: peringkat == 1
-                  ? const Color(0xFFC0781A)
-                  : GayaAdmin.teksAbu,
+              color:
+                  peringkat == 1 ? const Color(0xFFC0781A) : GayaAdmin.teksAbu,
             ),
           ),
         ),
@@ -772,9 +780,7 @@ class _LaporanPageState extends State<LaporanPage> {
                   minHeight: 3.5,
                   backgroundColor: const Color(0xFFEDF2F8),
                   valueColor: AlwaysStoppedAnimation<Color>(
-                    peringkat == 1
-                        ? const Color(0xFFC0781A)
-                        : GayaAdmin.biru,
+                    peringkat == 1 ? const Color(0xFFC0781A) : GayaAdmin.biru,
                   ),
                 ),
               ),
