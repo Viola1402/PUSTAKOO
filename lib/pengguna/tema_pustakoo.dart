@@ -44,11 +44,28 @@ class KerangkaSeluler extends StatelessWidget {
     return Scaffold(
       backgroundColor: Warna.latar,
       body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 480),
-            child: child,
-          ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final lebarLayar = constraints.maxWidth;
+            final lebarMaksimal = lebarLayar < 600
+                ? 480.0
+                : lebarLayar < 1024
+                    ? 820.0
+                    : 1120.0;
+
+            return Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: lebarMaksimal,
+                  minWidth: 0,
+                ),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: child,
+                ),
+              ),
+            );
+          },
         ),
       ),
     );
