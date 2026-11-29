@@ -1,10 +1,11 @@
-
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'model_belajar.dart';
+import 'navigasi_bawah_pustakoo.dart';
+import 'perpustakaan.dart';
 import 'tema_pustakoo.dart';
 
 /// Layar Progres Belajar.
@@ -141,6 +142,57 @@ class _ProgresBelajarState extends State<ProgresBelajar> {
         _memuat = false;
       });
     }
+  }
+
+  // ---------------------------------------------------------------------------
+  // NAVIGASI BAWAH (sama dengan Beranda dan Perpustakaan)
+  // ---------------------------------------------------------------------------
+
+  /// Kembali ke Beranda (layar paling bawah di tumpukan halaman).
+  void _keBeranda() {
+    Navigator.popUntil(context, (route) => route.isFirst);
+  }
+
+  /// Membuka Perpustakaan di atas Beranda.
+  void _bukaPerpustakaan() {
+    // Navigator diambil dulu karena layar ini ikut tertutup saat popUntil.
+    final navigator = Navigator.of(context);
+    final anakId = widget.anakId;
+
+    navigator.popUntil((route) => route.isFirst);
+    navigator.push(
+      MaterialPageRoute<void>(
+        builder: (_) => Perpustakaan(anakId: anakId),
+      ),
+    );
+  }
+
+  void _infoPoin() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Fitur poin masih dalam pengembangan.'),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  Widget _navigasiBawah() {
+    return NavigasiBawahPustakoo(
+      onTap: [
+        () => _keBeranda(),
+        () => _bukaPerpustakaan(),
+        () {},
+        () => _infoPoin(),
+      ],
+      ikon: const [
+        Icons.home_outlined,
+        Icons.menu_book_outlined,
+        Icons.pie_chart_outline,
+        Icons.star_outlined,
+      ],
+      label: const ['Beranda', 'Perpustakaan', 'Progres', 'Poin'],
+      indexAktif: 2,
+    );
   }
 
   // HEADER HALAMAN
@@ -523,7 +575,12 @@ class _ProgresBelajarState extends State<ProgresBelajar> {
   @override
   Widget build(BuildContext context) {
     return KerangkaSeluler(
-      child: _isi(),
+      child: Column(
+        children: [
+          Expanded(child: _isi()),
+          _navigasiBawah(),
+        ],
+      ),
     );
   }
 }

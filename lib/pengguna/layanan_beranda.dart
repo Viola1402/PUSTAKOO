@@ -5,6 +5,7 @@ import 'model_anak.dart';
 import 'model_buku.dart';
 import 'model_kategori.dart';
 import 'model_misi.dart';
+import 'model_streak.dart';
 
 /// HASIL PEMERIKSAAN jumlah halaman tiap buku.
 ///
@@ -131,6 +132,19 @@ class LayananBeranda {
     return baris
         .map((e) => ProgresMembaca.dariJson(Map<String, dynamic>.from(e)))
         .toList();
+  }
+
+  /// Tanggal acuan WITA dan tanggal aktivitas berasal dari server.
+  Future<StreakMembaca> ambilStreakMembaca(int anakId) async {
+    _idPenggunaAktif();
+    final hasil = await _supabase.rpc(
+      'ambil_aktivitas_streak_membaca',
+      params: {'p_anak_id': anakId},
+    );
+    if (hasil is! Map) {
+      throw const FormatException('Respons streak tidak valid.');
+    }
+    return StreakMembaca.dariJson(Map<String, dynamic>.from(hasil));
   }
 
   /// Semua kategori cerita (untuk daftar kategori di Beranda).
