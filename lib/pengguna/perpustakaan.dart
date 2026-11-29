@@ -7,6 +7,7 @@ import 'layanan_beranda.dart';
 import 'model_buku.dart';
 import 'model_kategori.dart';
 import 'navigasi_bawah_pustakoo.dart';
+import 'navigasi_poin_pengguna.dart';
 import 'progres_belajar.dart';
 import 'tema_pustakoo.dart';
 
@@ -85,14 +86,24 @@ class _PerpustakaanState extends State<Perpustakaan> {
   Future<void> _bukaDetail(Buku buku) async {
     if (_membukaHalaman) return;
     _membukaHalaman = true;
+    bool? kePoin;
     try {
       FocusScope.of(context).unfocus();
-      await Navigator.of(context).push<void>(MaterialPageRoute<void>(
-        builder: (_) => DetailBuku(buku: buku, anakId: widget.anakId),
+      kePoin = await Navigator.of(context).push<bool>(MaterialPageRoute<bool>(
+        builder: (_) => DetailBuku(
+          buku: buku,
+          anakId: widget.anakId,
+          tampilkanTombolPoin: true,
+        ),
       ));
-      if (mounted) await _muat();
     } finally {
       _membukaHalaman = false;
+    }
+    if (!mounted) return;
+    if (kePoin == true) {
+      await _bukaPoin();
+    } else {
+      await _muat();
     }
   }
 
@@ -107,6 +118,25 @@ class _PerpustakaanState extends State<Perpustakaan> {
     } finally {
       _membukaHalaman = false;
     }
+  }
+
+  Future<void> _bukaPoin() async {
+    if (_membukaHalaman) return;
+    _membukaHalaman = true;
+    TujuanPoin? tujuan;
+    try {
+      FocusScope.of(context).unfocus();
+      tujuan = await bukaHalamanPoin(context, anakId: widget.anakId);
+    } finally {
+      _membukaHalaman = false;
+    }
+    if (!mounted) return;
+    if (tujuan == TujuanPoin.beranda) {
+      Navigator.of(context).pop();
+      return;
+    }
+    if (tujuan == TujuanPoin.progres) await _bukaProgres();
+    if (mounted) await _muat();
   }
 
   Widget _kepala() {
@@ -338,10 +368,7 @@ class _PerpustakaanState extends State<Perpustakaan> {
         () => Navigator.pop(context),
         () {},
         _bukaProgres,
-        () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-              content: Text('Fitur poin masih dalam pengembangan.'),
-              behavior: SnackBarBehavior.floating,
-            )),
+        _bukaPoin,
       ],
       ikon: const [
         Icons.home_outlined,
