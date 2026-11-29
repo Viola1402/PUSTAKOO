@@ -88,7 +88,7 @@ class LayananBeranda {
     final baris = await _supabase
         .from('buku')
         .select(
-          'id, judul, deskripsi, tingkat_membaca, gambar_sampul, status, kategori_id, kategori(nama)',
+          'id, judul, deskripsi, tingkat_membaca, gambar_sampul, status, harga_poin, kategori_id, kategori(id, nama)',
         )
         .eq('status', 'diterbitkan')
         .order('judul');
