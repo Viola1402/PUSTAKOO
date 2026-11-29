@@ -15,6 +15,8 @@ import 'progres_belajar.dart';
 import 'rekomendasi_buku.dart';
 import 'tema_pustakoo.dart';
 import 'navigasi_bawah_pustakoo.dart';
+import 'pilih_profil_anak.dart';
+import 'formulir_profil_anak.dart';
 
 /// Layar Beranda Orang Tua (Figma: 02-beranda).
 ///
@@ -27,7 +29,9 @@ import 'navigasi_bawah_pustakoo.dart';
 /// COMPOSITION: state di bawah memiliki objek LayananBeranda dan memakai
 /// objek-objek model, bukan Map mentah dari Supabase.
 class BerandaOrangTua extends StatefulWidget {
-  const BerandaOrangTua({super.key});
+  final int? anakIdAwal;
+
+  const BerandaOrangTua({super.key, this.anakIdAwal});
 
   @override
   State<BerandaOrangTua> createState() => _BerandaOrangTuaState();
@@ -40,6 +44,7 @@ class _BerandaOrangTuaState extends State<BerandaOrangTua> {
   // Data anak (bisa lebih dari satu profil).
   List<Anak> _daftarAnak = [];
   int? _anakAktifId;
+  bool _membukaProfil = false;
 
   // Data milik anak yang sedang dipilih.
   List<Buku> _buku = [];
@@ -75,7 +80,7 @@ class _BerandaOrangTuaState extends State<BerandaOrangTua> {
   @override
   void initState() {
     super.initState();
-    _muatSemua();
+    _muatSemua(anakIdPilihan: widget.anakIdAwal);
   }
 
   @override
@@ -89,11 +94,12 @@ class _BerandaOrangTuaState extends State<BerandaOrangTua> {
   // ---------------------------------------------------------------------------
 
   /// Memuat daftar anak lalu data bagian Beranda untuk anak yang aktif.
-  Future<void> _muatSemua() async {
+  Future<void> _muatSemua({int? anakIdPilihan}) async {
     final versi = ++_versi;
 
     setState(() {
       if (_daftarAnak.isEmpty) _memuatAwal = true;
+      if (anakIdPilihan != null) _memuatDataAnak = true;
       _galatAwal = null;
     });
 
@@ -115,11 +121,12 @@ class _BerandaOrangTuaState extends State<BerandaOrangTua> {
 
     if (!mounted || versi != _versi) return;
 
-    // Pertahankan anak yang sedang dipilih bila masih ada.
+    // Utamakan ID hasil pemilihan profil, atau pertahankan profil aktif.
+    final idPilihan = anakIdPilihan ?? _anakAktifId;
     final anakAktif = daftarAnak.isEmpty
         ? null
         : daftarAnak.firstWhere(
-            (a) => a.id == _anakAktifId,
+            (a) => a.id == idPilihan,
             orElse: () => daftarAnak.first,
           );
 
@@ -413,6 +420,69 @@ class _BerandaOrangTuaState extends State<BerandaOrangTua> {
     if (mounted) await _muatSemua();
   }
 
+  /// Membuka daftar profil anak dari avatar.
+  Future<void> _bukaProfilAnak({bool langsungTambah = false}) async {
+    if (_membukaProfil) return;
+    _membukaProfil = true;
+
+    try {
+      final namaOrangTua = _anakAktif?.namaOrangTua;
+      if (langsungTambah) {
+        final anakId = await Navigator.of(context).push<int>(
+          MaterialPageRoute<int>(
+            builder: (_) => FormulirProfilAnak(namaOrangTua: namaOrangTua),
+          ),
+        );
+        if (mounted && anakId != null) {
+          await _muatSemua(anakIdPilihan: anakId);
+        }
+        return;
+      }
+
+      final idPilihan = await Navigator.of(context).push<int>(
+        MaterialPageRoute<int>(
+          builder: (_) => PilihProfilAnak(
+            namaOrangTua: namaOrangTua,
+            tampilkanTombolKembali: true,
+            onPilihAnak: (konteksProfil, anak) async {
+              Navigator.of(konteksProfil).pop(anak.id);
+            },
+            onKelolaAnak: (konteksProfil, anak) async {
+              await Navigator.of(konteksProfil).push<int>(
+                MaterialPageRoute<int>(
+                  builder: (_) => FormulirProfilAnak(
+                    anak: anak,
+                    namaOrangTua: anak.namaOrangTua ?? namaOrangTua,
+                  ),
+                ),
+              );
+            },
+            onTambahAnak: (konteksProfil) async {
+              await Navigator.of(konteksProfil).push<int>(
+                MaterialPageRoute<int>(
+                  builder: (_) => FormulirProfilAnak(
+                    namaOrangTua: namaOrangTua,
+                  ),
+                ),
+              );
+            },
+            onKeluar: (_) => _konfirmasiLogout(),
+          ),
+        ),
+      );
+
+      if (!mounted || Supabase.instance.client.auth.currentUser == null) {
+        return;
+      }
+
+      // Muat ulang profil meskipun pengguna kembali tanpa mengganti anak,
+      // karena nama, usia, atau daftar profil mungkin telah diperbarui.
+      await _muatSemua(anakIdPilihan: idPilihan);
+    } finally {
+      _membukaProfil = false;
+    }
+  }
+
   Future<void> _konfirmasiLogout() async {
     final keluar = await showDialog<bool>(
       context: context,
@@ -704,19 +774,26 @@ class _BerandaOrangTuaState extends State<BerandaOrangTua> {
               ),
             ),
           const SizedBox(width: 12),
-          Container(
-            width: 40,
-            height: 40,
-            alignment: Alignment.center,
-            decoration: const BoxDecoration(
-              color: Warna.kuning,
-              shape: BoxShape.circle,
-            ),
-            child: Text(
-              anak?.hurufAwal ?? '?',
-              style: gaya(
-                16,
-                warna: Warna.biruTua,
+          Tooltip(
+            message: 'Pilih atau kelola profil anak',
+            child: InkWell(
+              onTap: _bukaProfilAnak,
+              customBorder: const CircleBorder(),
+              child: Container(
+                width: 40,
+                height: 40,
+                alignment: Alignment.center,
+                decoration: const BoxDecoration(
+                  color: Warna.kuning,
+                  shape: BoxShape.circle,
+                ),
+                child: Text(
+                  anak?.hurufAwal ?? '?',
+                  style: gaya(
+                    16,
+                    warna: Warna.biruTua,
+                  ),
+                ),
               ),
             ),
           ),
@@ -760,8 +837,13 @@ class _BerandaOrangTuaState extends State<BerandaOrangTua> {
                 ],
                 if (_daftarAnak.isEmpty) ...[
                   _kartuKosong(
-                    'Akun ini belum memiliki profil anak. Fitur tambah profil '
-                    'anak akan tersedia pada tahap Profil Anak.',
+                    'Akun ini belum memiliki profil anak. Tambahkan profil '
+                    'anak untuk mulai membaca bersama.',
+                  ),
+                  const SizedBox(height: 12),
+                  TombolPustakoo(
+                    label: '+ Tambah Profil Anak',
+                    onTap: () => _bukaProfilAnak(langsungTambah: true),
                   ),
                 ] else if (_memuatDataAnak) ...[
                   _kartuMemuat(),
