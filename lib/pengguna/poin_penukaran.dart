@@ -8,6 +8,19 @@ import 'model_poin.dart';
 import 'navigasi_bawah_pustakoo.dart';
 import 'tema_pustakoo.dart';
 
+/// Format angka dengan pemisah ribuan, mis. 1250 menjadi "1.250".
+String _formatAngka(int nilai) {
+  final teks = nilai.abs().toString();
+  final buffer = StringBuffer();
+
+  for (var i = 0; i < teks.length; i++) {
+    if (i > 0 && (teks.length - i) % 3 == 0) buffer.write('.');
+    buffer.write(teks[i]);
+  }
+
+  return '${nilai < 0 ? '-' : ''}$buffer';
+}
+
 /// Layar Poin & Penukaran Poin milik orang tua.
 ///
 /// Fitur:
@@ -28,10 +41,17 @@ class PoinPenukaranPage extends StatefulWidget {
   final int? poinAwal;
 
   /// Titik sambung opsional ke navigasi milik pemanggil.
-  /// Bila null, tombol kembali ke Beranda memakai Navigator.pop.
+  ///
+  /// Setiap callback melakukan sendiri perpindahannya (pop atau
+  /// pushReplacement); halaman ini tidak melakukan pop sebelum memanggilnya.
+  /// Bila null, tombol memakai Navigator.pop biasa.
   final VoidCallback? onBeranda;
   final VoidCallback? onPerpustakaan;
   final VoidCallback? onProgres;
+
+  /// Sumber data alternatif, dipakai oleh entry uji dengan data palsu.
+  /// Bila null, halaman memakai [LayananPoin] berbasis Supabase.
+  final LayananPoin? layanan;
 
   const PoinPenukaranPage({
     super.key,
@@ -41,6 +61,7 @@ class PoinPenukaranPage extends StatefulWidget {
     this.onBeranda,
     this.onPerpustakaan,
     this.onProgres,
+    this.layanan,
   });
 
   @override
@@ -52,7 +73,7 @@ enum _SaringRiwayat { semua, masuk, terpakai }
 enum _SaringTukar { semua, bisa, terbuka }
 
 class _PoinPenukaranPageState extends State<PoinPenukaranPage> {
-  final LayananPoin _layanan = LayananPoin();
+  late final LayananPoin _layanan = widget.layanan ?? LayananPoin();
 
   PoinAnak? _anak;
   List<TransaksiPoin> _transaksi = [];
@@ -198,30 +219,11 @@ class _PoinPenukaranPageState extends State<PoinPenukaranPage> {
 
     final setuju = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(22),
-        ),
-        title: Text('Tukar poin cerita?', style: gaya(18)),
-        content: Text(
-          'Gunakan ${buku.hargaPoin} poin untuk membuka "${buku.judul}". '
-          'Sisa poin menjadi ${anak.poin - buku.hargaPoin} poin.',
-          style: gaya(13, warna: Warna.biruGelap, tinggi: 1.4),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text('Batal', style: gaya(13)),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(
-              'Tukar',
-              style: gaya(13, warna: Warna.biruTua),
-            ),
-          ),
-        ],
+      barrierColor: Warna.biruTua.withValues(alpha: 0.32),
+      builder: (_) => _DialogKonfirmasiTukar(
+        namaAnak: anak.namaPanggilan,
+        buku: buku,
+        saldo: anak.poin,
       ),
     );
 
@@ -358,7 +360,7 @@ class _PoinPenukaranPageState extends State<PoinPenukaranPage> {
                 ),
                 const SizedBox(width: 5),
                 Text(
-                  '${_angka(poin)} Poin',
+                  '${_formatAngka(poin)} Poin',
                   style: gaya(12.5, warna: Warna.biruTua),
                 ),
               ],
@@ -483,7 +485,7 @@ class _PoinPenukaranPageState extends State<PoinPenukaranPage> {
                               TextSpan(
                                 children: [
                                   TextSpan(
-                                    text: _angka(poin),
+                                    text: _formatAngka(poin),
                                     style: gaya(
                                       32,
                                       warna: Colors.white,
@@ -522,7 +524,7 @@ class _PoinPenukaranPageState extends State<PoinPenukaranPage> {
                     Expanded(
                       child: _kartuMutasi(
                         label: 'Poin Masuk',
-                        nilai: '+${_angka(_totalMasuk)} Poin',
+                        nilai: '+${_formatAngka(_totalMasuk)} Poin',
                         ikon: Icons.arrow_downward_rounded,
                         warnaIkon: Warna.hijau,
                         warnaLatarIkon: const Color(0xFFD9F0DF),
@@ -533,7 +535,7 @@ class _PoinPenukaranPageState extends State<PoinPenukaranPage> {
                     Expanded(
                       child: _kartuMutasi(
                         label: 'Poin Terpakai',
-                        nilai: '-${_angka(_totalTerpakai)} Poin',
+                        nilai: '-${_formatAngka(_totalTerpakai)} Poin',
                         ikon: Icons.arrow_upward_rounded,
                         warnaIkon: const Color(0xFFD9534F),
                         warnaLatarIkon: const Color(0xFFFBDDE0),
@@ -809,7 +811,7 @@ class _PoinPenukaranPageState extends State<PoinPenukaranPage> {
               borderRadius: BorderRadius.circular(12),
             ),
             child: Text(
-              '${masuk ? '+' : '-'}${_angka(transaksi.jumlahPoin.abs())} Poin',
+              '${masuk ? '+' : '-'}${_formatAngka(transaksi.jumlahPoin.abs())} Poin',
               style: gaya(
                 12.5,
                 warna: masuk ? Warna.hijau : const Color(0xFFD9534F),
@@ -1048,7 +1050,7 @@ class _PoinPenukaranPageState extends State<PoinPenukaranPage> {
           ),
           const SizedBox(width: 4),
           Text(
-            '${_angka(buku.hargaPoin)} Poin',
+            '${_formatAngka(buku.hargaPoin)} Poin',
             style: gaya(11, warna: Colors.white),
           ),
         ],
@@ -1069,7 +1071,7 @@ class _PoinPenukaranPageState extends State<PoinPenukaranPage> {
 
     if (kurang > 0) {
       return _tombolAksi(
-        label: 'Kurang ${_angka(kurang)} Poin',
+        label: 'Kurang ${_formatAngka(kurang)} Poin',
         ikon: Icons.lock_outline_rounded,
         warnaLatar: const Color(0xFFFDF1DC),
         warnaTeks: const Color(0xFFC58A2B),
@@ -1145,6 +1147,9 @@ class _PoinPenukaranPageState extends State<PoinPenukaranPage> {
       if (Navigator.of(context).canPop()) Navigator.of(context).pop();
     }
 
+    // Pemanggil bertanggung jawab penuh atas tujuannya (pop atau
+    // pushReplacement). Halaman ini tidak menutup dirinya sendiri supaya
+    // tidak terjadi pop ganda saat callback juga bernavigasi.
     return NavigasiBawahPustakoo(
       onTap: [
         widget.onBeranda ?? kembali,
@@ -1198,18 +1203,6 @@ class _PoinPenukaranPageState extends State<PoinPenukaranPage> {
     );
   }
 
-  static String _angka(int nilai) {
-    final teks = nilai.abs().toString();
-    final buffer = StringBuffer();
-
-    for (var i = 0; i < teks.length; i++) {
-      if (i > 0 && (teks.length - i) % 3 == 0) buffer.write('.');
-      buffer.write(teks[i]);
-    }
-
-    return '${nilai < 0 ? '-' : ''}$buffer';
-  }
-
   static String _waktuRelatif(DateTime? waktu) {
     if (waktu == null) return '';
 
@@ -1225,6 +1218,262 @@ class _PoinPenukaranPageState extends State<PoinPenukaranPage> {
     if (beda < 30) return '${(beda / 7).floor()} pekan lalu';
     return '${lokal.day}/${lokal.month}/${lokal.year}';
   }
+}
+
+/// Popup konfirmasi penukaran poin sesuai desain.
+///
+/// Menampilkan cerita yang akan dibuka beserta rincian poin saat ini,
+/// poin yang ditukar, dan sisa poin setelah penukaran.
+class _DialogKonfirmasiTukar extends StatelessWidget {
+  final String namaAnak;
+  final BukuTukar buku;
+  final int saldo;
+
+  const _DialogKonfirmasiTukar({
+    required this.namaAnak,
+    required this.buku,
+    required this.saldo,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final sisa = saldo - buku.hargaPoin;
+
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 380),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(18, 22, 18, 18),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(28),
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 58,
+                  height: 58,
+                  decoration: const BoxDecoration(
+                    color: Warna.kuning,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.star_rounded,
+                    size: 32,
+                    color: Warna.biruTua,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  'Tukar Poin $namaAnak?',
+                  textAlign: TextAlign.center,
+                  style: gaya(18, warna: Warna.biruTua),
+                ),
+                const SizedBox(height: 16),
+                _kartuBuku(),
+                const SizedBox(height: 14),
+                _rincianPoin(sisa),
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    Expanded(
+                      flex: 2,
+                      child: SizedBox(
+                        height: 48,
+                        child: OutlinedButton(
+                          onPressed: () => Navigator.pop(context, false),
+                          style: OutlinedButton.styleFrom(
+                            side: const BorderSide(
+                              color: Warna.biruMuda,
+                              width: 1.5,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(24),
+                            ),
+                          ),
+                          child: Text(
+                            'Batal',
+                            style: gaya(14, warna: Warna.biruTua),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      flex: 3,
+                      child: SizedBox(
+                        height: 48,
+                        child: ElevatedButton(
+                          onPressed: () => Navigator.pop(context, true),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF1F6FDB),
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(24),
+                            ),
+                          ),
+                          child: Text(
+                            'Ya, Tukar Poin',
+                            style: gaya(14, warna: Colors.white),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _kartuBuku() {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFBD9E0),
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Row(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: SizedBox(
+              width: 56,
+              height: 66,
+              child: _sampul(),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  buku.judul,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: gaya(15, warna: Warna.biruTua, tinggi: 1.2),
+                ),
+                if (buku.keteranganSingkat.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    buku.keteranganSingkat,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: gaya(12, warna: Warna.biruGelap),
+                  ),
+                ],
+                const SizedBox(height: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Warna.kuning,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.star_rounded,
+                        size: 13,
+                        color: Warna.biruTua,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        '${_formatAngka(buku.hargaPoin)} Poin',
+                        style: gaya(11.5, warna: Warna.biruTua),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _sampul() {
+    final sampul = buku.gambarSampul;
+
+    if (sampul != null && sampul.isNotEmpty) {
+      return SampulCerita(
+        sumber: sampul,
+        lebar: 56,
+        tinggi: 66,
+        radius: BorderRadius.zero,
+        warnaIkon: Warna.biruTua,
+        warnaLatar: Colors.white,
+      );
+    }
+
+    return Container(
+      color: Colors.white,
+      alignment: Alignment.center,
+      child: Icon(
+        Icons.auto_stories_rounded,
+        size: 24,
+        color: Warna.biruTua.withValues(alpha: 0.4),
+      ),
+    );
+  }
+
+  Widget _rincianPoin(int sisa) {
+    Widget baris(String label, String nilai, {Color? warnaNilai}) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                style: gaya(12.5, warna: Warna.biruGelap),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              nilai,
+              style: gaya(12.5, warna: warnaNilai ?? Warna.biruTua),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
+      decoration: BoxDecoration(
+        color: const Color(0xFFEAF3FB),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        children: [
+          baris('Poin $namaAnak saat ini', '${_formatAngka(saldo)} Poin'),
+          baris(
+            'Poin yang ditukar',
+            '-${_formatAngka(buku.hargaPoin)} Poin',
+            warnaNilai: const Color(0xFFD9534F),
+          ),
+          const Divider(height: 12, color: Color(0xFFD3E4F2)),
+          baris('Sisa poin setelah ditukar', '${_formatAngka(sisa)} Poin'),
+        ],
+      ),
+    );
+  }
+
 }
 
 /// Data kecil untuk ikon & warna kartu riwayat.
