@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -10,6 +12,8 @@ import 'model_misi.dart';
 import 'navigasi_bawah_pustakoo.dart';
 import 'perpustakaan.dart';
 import 'poin_penukaran.dart';
+import 'navigasi_bawah_pustakoo.dart';
+import 'perpustakaan.dart';
 import 'tema_pustakoo.dart';
 
 /// Layar Progres Belajar.
@@ -244,6 +248,66 @@ class _ProgresBelajarState extends State<ProgresBelajar> {
           anakId: widget.anakId,
           bukuId: buku.id,
           judul: buku.judul,
+  // ---------------------------------------------------------------------------
+  // NAVIGASI BAWAH (sama dengan Beranda dan Perpustakaan)
+  // ---------------------------------------------------------------------------
+
+  /// Kembali ke Beranda (layar paling bawah di tumpukan halaman).
+  void _keBeranda() {
+    Navigator.popUntil(context, (route) => route.isFirst);
+  }
+
+  /// Membuka Perpustakaan di atas Beranda.
+  void _bukaPerpustakaan() {
+    // Navigator diambil dulu karena layar ini ikut tertutup saat popUntil.
+    final navigator = Navigator.of(context);
+    final anakId = widget.anakId;
+
+    navigator.popUntil((route) => route.isFirst);
+    navigator.push(
+      MaterialPageRoute<void>(
+        builder: (_) => Perpustakaan(anakId: anakId),
+      ),
+    );
+  }
+
+  void _infoPoin() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Fitur poin masih dalam pengembangan.'),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  Widget _navigasiBawah() {
+    return NavigasiBawahPustakoo(
+      onTap: [
+        () => _keBeranda(),
+        () => _bukaPerpustakaan(),
+        () {},
+        () => _infoPoin(),
+      ],
+      ikon: const [
+        Icons.home_outlined,
+        Icons.menu_book_outlined,
+        Icons.pie_chart_outline,
+        Icons.star_outlined,
+      ],
+      label: const ['Beranda', 'Perpustakaan', 'Progres', 'Poin'],
+      indexAktif: 2,
+    );
+  }
+
+  // HEADER HALAMAN
+  Widget _kepala() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(8, 12, 20, 22),
+      decoration: const BoxDecoration(
+        color: Warna.biruMuda,
+        borderRadius: BorderRadius.vertical(
+          bottom: Radius.circular(28),
         ),
       ),
     );
@@ -1074,6 +1138,15 @@ class _ProgresBelajarState extends State<ProgresBelajar> {
       ],
       label: const ['Beranda', 'Perpustakaan', 'Progres', 'Poin'],
       indexAktif: 2,
+  @override
+  Widget build(BuildContext context) {
+    return KerangkaSeluler(
+      child: Column(
+        children: [
+          Expanded(child: _isi()),
+          _navigasiBawah(),
+        ],
+      ),
     );
   }
 }
@@ -1185,4 +1258,8 @@ class _GrafikSkor extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _GrafikSkor lama) => true;
+}
+  bool shouldRepaint(covariant _GrafikSkor lama) {
+    return true;
+  }
 }
