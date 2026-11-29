@@ -77,7 +77,7 @@ class _DashboardAdminState extends State<DashboardAdmin> {
 
               const SizedBox(height: 24),
 
-              // Empat kartu statistik sejajar
+              // Kartu statistik dalam bentuk grid
               _statistik(data, lebar),
 
               const SizedBox(height: 24),
@@ -241,34 +241,33 @@ class _DashboardAdminState extends State<DashboardAdmin> {
   }
 
   // ========================================================
-  // EMPAT KARTU STATISTIK SEJAJAR
+  // KARTU STATISTIK DALAM BENTUK GRID
   // ========================================================
 
   Widget _statistik(DataDashboard data, double lebar) {
+    final jumlahKolom = lebar >= 1100
+        ? 4
+        : lebar >= 700
+            ? 2
+            : 1;
+
     const celah = 16.0;
-    const jumlahKolom = 4;
-    const lebarMinimum = 220.0;
 
-    final lebarKartu = ((lebar - (celah * 3)) / jumlahKolom)
-        .clamp(lebarMinimum, double.infinity)
-        .toDouble();
-
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: [
-          for (int i = 0; i < data.statistik.length; i++) ...[
-            SizedBox(
-              width: lebarKartu,
-              height: 160,
-              child: KartuStatistikDashboard(
-                statistik: data.statistik[i],
-              ),
-            ),
-            if (i < data.statistik.length - 1) const SizedBox(width: celah),
-          ],
-        ],
+    return GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      itemCount: data.statistik.length,
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: jumlahKolom,
+        crossAxisSpacing: celah,
+        mainAxisSpacing: celah,
+        mainAxisExtent: 160,
       ),
+      itemBuilder: (context, index) {
+        return KartuStatistikDashboard(
+          statistik: data.statistik[index],
+        );
+      },
     );
   }
 

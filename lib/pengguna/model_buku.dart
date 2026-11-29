@@ -13,6 +13,7 @@ class Buku {
   final Kategori? _kategori;
   final String _status;
   final int? _jumlahHalaman;
+  final int? _hargaPoin;
 
   Buku({
     required int id,
@@ -23,6 +24,7 @@ class Buku {
     Kategori? kategori,
     String status = 'diterbitkan',
     int? jumlahHalaman,
+    int? hargaPoin,
   })  : _id = id,
         _judul = judul,
         _deskripsi = deskripsi,
@@ -30,10 +32,11 @@ class Buku {
         _gambarSampul = gambarSampul,
         _kategori = kategori,
         _status = status,
-        _jumlahHalaman = jumlahHalaman;
+        _jumlahHalaman = jumlahHalaman,
+        _hargaPoin = hargaPoin;
 
   /// FACTORY CONSTRUCTOR: Map Supabase -> objek [Buku].
-  /// Relasi `kategori(nama)` dari Supabase bisa null, jadi diperiksa dulu.
+  /// Relasi `kategori(id, nama)` dari Supabase bisa null, jadi diperiksa dulu.
   factory Buku.dariJson(Map<String, dynamic> json, {int? jumlahHalaman}) {
     final dataKategori = json['kategori'];
     final kategori = dataKategori is Map
@@ -43,6 +46,7 @@ class Buku {
     final deskripsi = keTeks(json['deskripsi']);
     final tingkat = keTeks(json['tingkat_membaca']);
     final sampul = keTeks(json['gambar_sampul']);
+    final harga = int.tryParse('${json['harga_poin']}');
 
     return Buku(
       id: keInt(json['id']),
@@ -53,6 +57,7 @@ class Buku {
       kategori: kategori,
       status: keTeks(json['status'], bawaan: 'diterbitkan'),
       jumlahHalaman: jumlahHalaman,
+      hargaPoin: harga != null && harga >= 0 ? harga : null,
     );
   }
 
@@ -63,6 +68,9 @@ class Buku {
   String? get gambarSampul => _gambarSampul;
   Kategori? get kategori => _kategori;
   String get status => _status;
+
+  /// Null berarti harga belum diketahui, bukan buku gratis.
+  int? get hargaPoin => _hargaPoin;
 
   /// Jumlah halaman buku (dihitung dari tabel `halaman_buku`).
   /// Null berarti belum diketahui / gagal dimuat, bukan berarti 0 halaman.
