@@ -34,11 +34,10 @@ class PenukaranGagalException implements Exception {
 ///
 /// Semua query Supabase dikumpulkan di sini supaya halaman hanya mengurus
 /// tampilan. Tabel yang dipakai adalah tabel yang sudah ada:
-/// - `anak` (saldo poin per profil anak)
+/// - `anak` (id bigint, poin integer, pengguna_id uuid)
 /// - `buku` (judul, kategori, tingkat_membaca, harga_poin, gambar_sampul)
 /// - `transaksi_poin` (riwayat poin masuk/keluar)
-/// - `buku_terbuka` (opsional; bila belum ada, status terbuka diturunkan
-///   dari riwayat transaksi penukaran)
+/// - `buku_terbuka` (status cerita yang sudah dimiliki)
 class LayananPoin {
   final SupabaseClient _supabase;
 
@@ -159,16 +158,14 @@ class LayananPoin {
 
   /// Menukar poin anak dengan satu cerita.
   ///
-  /// Alur:
-  /// 1. baca saldo terbaru (mencegah memakai saldo basi),
-  /// 2. pastikan poin cukup dan cerita belum terbuka,
-  /// 3. catat `buku_terbuka` (bila tabel tersedia),
-  /// 4. kurangi `anak.poin` dengan penjagaan saldo lama,
-  /// 5. catat `transaksi_poin` negatif sebagai riwayat.
+  /// Seluruh penulisan dilakukan database lewat RPC `tukar_buku_poin`
+  /// (`database/poin_penukaran_rls.sql`): potong saldo, catat riwayat, dan
+  /// tandai cerita terbuka dalam satu transaksi. Aplikasi tidak lagi menulis
+  /// `anak.poin` sendiri, sehingga kegagalan tidak bisa meninggalkan saldo
+  /// yang tidak konsisten.
   ///
-  /// Untuk produksi, langkah 3–5 sebaiknya dibungkus satu RPC/transaksi
-  /// database (lihat `database/poin_penukaran.sql`). Bila salah satu langkah
-  /// gagal, perubahan sebelumnya diupayakan dikembalikan.
+  /// Pemeriksaan di sini hanya untuk umpan balik cepat dan pesan yang ramah;
+  /// keputusan akhir tetap di database.
   Future<PoinAnak> tukarBuku({
     required PoinAnak anak,
     required BukuTukar buku,
@@ -191,91 +188,68 @@ class LayananPoin {
       );
     }
 
-    var tercatatTerbuka = false;
-
     try {
-      await _supabase.from('buku_terbuka').insert({
-        'anak_id': terkini.id,
-        'buku_id': buku.id,
-      });
-      tercatatTerbuka = true;
-    } catch (_) {
-      // Tabel `buku_terbuka` belum ada atau akses ditolak. Penukaran tetap
-      // dilanjutkan dan status terbuka diturunkan dari transaksi_poin.
-      tercatatTerbuka = false;
-    }
-
-    final saldoBaru = terkini.poin - buku.hargaPoin;
-
-    try {
-      final hasil = await _supabase
-          .from('anak')
-          .update({'poin': saldoBaru})
-          .eq('id', terkini.id)
-          .eq('poin', terkini.poin)
-          .select('id, nama_panggilan, nama_orang_tua, poin');
-
-      if (hasil.isEmpty) {
-        throw const PenukaranGagalException(
-          'Saldo poin berubah saat penukaran. Silakan coba lagi.',
-        );
-      }
-
-      if (buku.hargaPoin > 0) {
-        await _supabase.from('transaksi_poin').insert({
-          'anak_id': terkini.id,
-          'jumlah_poin': -buku.hargaPoin,
-          'jenis': 'penukaran_buku',
-          'keterangan': 'Membuka cerita ${buku.judul} · buku:${buku.id}',
-        });
-      }
+      final hasil = await _supabase.rpc(
+        'tukar_buku_poin',
+        params: {
+          'p_anak_id': terkini.id,
+          'p_buku_id': buku.id,
+        },
+      );
 
       return PoinAnak(
         id: terkini.id,
         namaPanggilan: terkini.namaPanggilan,
         namaOrangTua: terkini.namaOrangTua,
-        poin: saldoBaru,
+        poin: keInt(hasil, bawaan: terkini.poin - buku.hargaPoin),
       );
-    } catch (e) {
-      await _kembalikanSaldo(
-        anakId: terkini.id,
-        saldoAwal: terkini.poin,
-        bukuId: buku.id,
-        hapusBukuTerbuka: tercatatTerbuka,
-      );
+    } on PostgrestException catch (e) {
+      if (_rpcBelumAda(e)) {
+        throw const PenukaranGagalException(
+          'Penukaran belum aktif di database. Jalankan '
+          'database/poin_penukaran_rls.sql di Supabase SQL Editor.',
+        );
+      }
 
-      if (e is PenukaranGagalException) rethrow;
-      throw const PenukaranGagalException(
-        'Penukaran gagal disimpan. Poin dikembalikan, silakan coba lagi.',
-      );
+      if (e.message.contains('POIN_KURANG')) {
+        final saldo = (await ambilAnak(terkini.id)).poin;
+        throw PoinKurangException(
+          saldo: saldo,
+          harga: buku.hargaPoin,
+          selisih: buku.hargaPoin - saldo,
+        );
+      }
+
+      throw PenukaranGagalException(_pesanGagalSimpan(e));
     }
   }
 
-  Future<void> _kembalikanSaldo({
-    required int anakId,
-    required int saldoAwal,
-    required int bukuId,
-    required bool hapusBukuTerbuka,
-  }) async {
-    try {
-      await _supabase
-          .from('anak')
-          .update({'poin': saldoAwal})
-          .eq('id', anakId);
-    } catch (_) {
-      // Diabaikan: kegagalan pengembalian dicatat lewat pesan ke pengguna.
+  /// True bila error berasal dari fungsi RPC yang belum dibuat di database.
+  bool _rpcBelumAda(PostgrestException e) {
+    final pesan = e.message.toLowerCase();
+    return e.code == 'PGRST202' ||
+        pesan.contains('could not find the function') ||
+        pesan.contains('schema cache');
+  }
+
+  /// Pesan yang menyebut penyebab sebenarnya, bukan "saldo berubah".
+  String _pesanGagalSimpan(PostgrestException e) {
+    final pesan = e.message;
+
+    if (pesan.contains('AKSES_DITOLAK')) {
+      return 'Profil anak ini bukan milik akun yang sedang login.';
+    }
+    if (pesan.contains('PROFIL_TIDAK_DITEMUKAN')) {
+      return 'Profil anak tidak ditemukan. Muat ulang halaman ini.';
+    }
+    if (pesan.contains('BUKU_TIDAK_DITEMUKAN')) {
+      return 'Cerita ini sudah tidak tersedia untuk ditukar.';
+    }
+    if (e.code == '42501' || pesan.toLowerCase().contains('permission denied')) {
+      return 'Server menolak menyimpan penukaran (izin). '
+          'Periksa hak akses fungsi tukar_buku_poin.';
     }
 
-    if (!hapusBukuTerbuka) return;
-
-    try {
-      await _supabase
-          .from('buku_terbuka')
-          .delete()
-          .eq('anak_id', anakId)
-          .eq('buku_id', bukuId);
-    } catch (_) {
-      // Diabaikan.
-    }
+    return 'Penukaran gagal disimpan (${e.message}). Silakan coba lagi.';
   }
 }
