@@ -30,10 +30,123 @@ class PustakooApp extends StatelessWidget {
         primarySwatch: Colors.blue,
         useMaterial3: true,
       ),
-      home: const LoginPage(),
+      home: const PemeriksaanSesi(),
     );
   }
 }
+
+// ==========================================================
+// PEMERIKSAAN SESI LOGIN
+// ==========================================================
+
+class PemeriksaanSesi extends StatefulWidget {
+  const PemeriksaanSesi({super.key});
+
+  @override
+  State<PemeriksaanSesi> createState() => _PemeriksaanSesiState();
+}
+
+class _PemeriksaanSesiState extends State<PemeriksaanSesi> {
+  late Future<Widget> tujuanHalaman;
+
+  @override
+  void initState() {
+    super.initState();
+    tujuanHalaman = halamanPengguna();
+  }
+
+  void cobaLagi() {
+    setState(() {
+      tujuanHalaman = halamanPengguna();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<Widget>(
+      future: tujuanHalaman,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Scaffold(
+            backgroundColor: Color(0xFFEAF6FD),
+            body: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  CircularProgressIndicator(),
+                  SizedBox(height: 15),
+                  Text(
+                    'Menyiapkan Pustakoo...',
+                    style: TextStyle(
+                      color: Color(0xFF005A8D),
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+
+        if (snapshot.hasError) {
+          return Scaffold(
+            backgroundColor: const Color(0xFFEAF6FD),
+            body: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.error_outline,
+                      size: 55,
+                      color: Colors.red,
+                    ),
+                    const SizedBox(height: 15),
+                    const Text(
+                      'Gagal memuat akun',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF005A8D),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      '${snapshot.error}',
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 20),
+                    ElevatedButton(
+                      onPressed: cobaLagi,
+                      child: const Text('Coba Lagi'),
+                    ),
+                    TextButton(
+                      onPressed: () {
+                        Navigator.of(context).pushReplacement(
+                          MaterialPageRoute(
+                            builder: (_) => const LoginPage(),
+                          ),
+                        );
+                      },
+                      child: const Text('Kembali ke Login'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }
+
+        return snapshot.data ?? const LoginPage();
+      },
+    );
+  }
+}
+
+// ==========================================================
+// MENENTUKAN HALAMAN BERDASARKAN AKUN
+// ==========================================================
 
 Future<Widget> halamanPengguna() async {
   final supabase = Supabase.instance.client;
@@ -55,13 +168,14 @@ Future<Widget> halamanPengguna() async {
 
   final namaOrangTua = profil['nama'] as String?;
 
-  // Orang tua memilih profil anak sebelum masuk ke Beranda.
   return PilihProfilAnak(
     namaOrangTua: namaOrangTua,
     onPilihAnak: (konteksProfil, anak) async {
       Navigator.of(konteksProfil).pushAndRemoveUntil<void>(
         MaterialPageRoute<void>(
-          builder: (_) => BerandaOrangTua(anakIdAwal: anak.id),
+          builder: (_) => BerandaOrangTua(
+            anakIdAwal: anak.id,
+          ),
         ),
         (route) => false,
       );
@@ -89,13 +203,20 @@ Future<Widget> halamanPengguna() async {
   );
 }
 
-// Konfirmasi logout dari halaman pemilihan profil setelah login.
-Future<void> _keluarDariPemilihanProfil(BuildContext context) async {
+// ==========================================================
+// LOGOUT
+// ==========================================================
+
+Future<void> _keluarDariPemilihanProfil(
+  BuildContext context,
+) async {
   final keluar = await showDialog<bool>(
     context: context,
     builder: (dialogContext) => AlertDialog(
       title: const Text('Keluar dari akun?'),
-      content: const Text('Kamu bisa masuk kembali kapan saja.'),
+      content: const Text(
+        'Kamu bisa masuk kembali kapan saja.',
+      ),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(dialogContext, false),
@@ -113,16 +234,22 @@ Future<void> _keluarDariPemilihanProfil(BuildContext context) async {
 
   try {
     await Supabase.instance.client.auth.signOut();
+
     if (!context.mounted) return;
 
     Navigator.of(context).pushAndRemoveUntil<void>(
-      MaterialPageRoute<void>(builder: (_) => const LoginPage()),
+      MaterialPageRoute<void>(
+        builder: (_) => const LoginPage(),
+      ),
       (route) => false,
     );
   } catch (_) {
     if (!context.mounted) return;
+
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Gagal keluar. Silakan coba lagi.')),
+      const SnackBar(
+        content: Text('Gagal keluar. Silakan coba lagi.'),
+      ),
     );
   }
 }
