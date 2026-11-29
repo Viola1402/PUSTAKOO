@@ -1,19 +1,22 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
+
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../autentikasi/login.dart';
-import '../widgets/sampul_cerita.dart';
 import 'baca_buku.dart';
 import 'detail_buku.dart';
+import 'filter_buku.dart';
+import 'navigasi_poin_pengguna.dart';
 import 'perpustakaan.dart';
 import 'layanan_beranda.dart';
 import 'model_anak.dart';
 import 'model_buku.dart';
 import 'model_kategori.dart';
 import 'model_misi.dart';
-import 'poin_penukaran.dart';
+import 'model_streak.dart';
 import 'progres_belajar.dart';
 import 'rekomendasi_buku.dart';
 import 'tema_pustakoo.dart';
@@ -49,6 +52,11 @@ class _BerandaOrangTuaState extends State<BerandaOrangTua> {
   int? _anakAktifId;
   bool _membukaProfil = false;
   bool _membukaPoin = false;
+  final _pencarian = TextEditingController();
+  int? _kategoriFilter;
+
+  bool get _sedangMenyaring =>
+      _kategoriFilter != null || _pencarian.text.trim().isNotEmpty;
 
   // Data milik anak yang sedang dipilih.
   List<Buku> _buku = [];
@@ -56,6 +64,8 @@ class _BerandaOrangTuaState extends State<BerandaOrangTua> {
   List<Kategori> _kategori = [];
   List<int> _idMinat = [];
   List<MisiAnak> _misi = [];
+  StreakMembaca? _streak;
+  bool _galatStreak = false;
 
   // Status tampilan tiap bagian.
   bool _memuatAwal = true;
@@ -71,13 +81,6 @@ class _BerandaOrangTuaState extends State<BerandaOrangTua> {
   // data profil anak yang baru dipilih.
   int _versi = 0;
 
-  static const _warnaSampul = <Color>[
-    Warna.persik,
-    Color(0xFFF8D7E6),
-    Warna.hijauMuda,
-    Warna.biruTitik,
-  ];
-
   /// Timer penunda penyegaran setelah kembali dari layar baca/kuis.
   Timer? _penundaSegarkan;
 
@@ -90,6 +93,7 @@ class _BerandaOrangTuaState extends State<BerandaOrangTua> {
   @override
   void dispose() {
     _penundaSegarkan?.cancel();
+    _pencarian.dispose();
     super.dispose();
   }
 
@@ -136,6 +140,10 @@ class _BerandaOrangTuaState extends State<BerandaOrangTua> {
 
     setState(() {
       _daftarAnak = daftarAnak;
+      if (_anakAktifId != anakAktif?.id) {
+        _kategoriFilter = null;
+        _pencarian.clear();
+      }
       _anakAktifId = anakAktif?.id;
       _memuatAwal = false;
       _memuatDataAnak = anakAktif != null;
@@ -155,6 +163,8 @@ class _BerandaOrangTuaState extends State<BerandaOrangTua> {
 
     setState(() {
       _anakAktifId = anak.id;
+      _kategoriFilter = null;
+      _pencarian.clear();
       _kosongkanDataAnak();
       _memuatDataAnak = true;
     });
@@ -167,6 +177,8 @@ class _BerandaOrangTuaState extends State<BerandaOrangTua> {
   /// Setiap bagian memakai try/catch sendiri supaya jika satu query gagal,
   /// bagian lain tetap bisa ditampilkan.
   Future<void> _muatBagianAnak(int anakId, int versi) async {
+    // Streak tidak menahan pemuatan bagian Beranda yang lain.
+    unawaited(_muatStreak(anakId, versi));
     var buku = <Buku>[];
     var progres = <ProgresMembaca>[];
     var kategori = <Kategori>[];
@@ -223,6 +235,10 @@ class _BerandaOrangTuaState extends State<BerandaOrangTua> {
       _buku = buku;
       _progres = progres;
       _kategori = kategori;
+      if (galatKategori == null &&
+          !_kategori.any((k) => k.id == _kategoriFilter)) {
+        _kategoriFilter = null;
+      }
       _idMinat = idMinat;
       _misi = misi;
 
@@ -236,6 +252,25 @@ class _BerandaOrangTuaState extends State<BerandaOrangTua> {
     });
   }
 
+  Future<void> _muatStreak(int anakId, int versi) async {
+    try {
+      final streak = await _layanan
+          .ambilStreakMembaca(anakId)
+          .timeout(const Duration(seconds: 8));
+      if (!mounted || versi != _versi || anakId != _anakAktifId) return;
+      setState(() {
+        _streak = streak;
+        _galatStreak = false;
+      });
+    } catch (_) {
+      if (!mounted || versi != _versi || anakId != _anakAktifId) return;
+      setState(() {
+        _streak = null;
+        _galatStreak = true;
+      });
+    }
+  }
+
   /// Mengosongkan data anak aktif beserta pesan galatnya.
   void _kosongkanDataAnak() {
     _buku = [];
@@ -243,6 +278,8 @@ class _BerandaOrangTuaState extends State<BerandaOrangTua> {
     _kategori = [];
     _idMinat = [];
     _misi = [];
+    _streak = null;
+    _galatStreak = false;
 
     _galatBuku = null;
     _galatProgres = null;
@@ -306,6 +343,16 @@ class _BerandaOrangTuaState extends State<BerandaOrangTua> {
   /// tetapi objeknya dapat berupa RekomendasiMinat
   /// atau RekomendasiUmum.
   List<Buku> _susunRekomendasi() {
+    // Pencarian/filter memakai seluruh koleksi, bukan enam rekomendasi saja.
+    if (_sedangMenyaring) {
+      return saringKoleksi(_buku, [
+        if (_kategoriFilter == null)
+          const FilterSemua()
+        else
+          FilterKategori(_kategoriFilter!),
+        FilterPencarian(_pencarian.text),
+      ]);
+    }
     final minat = _minatKategori;
 
     final RekomendasiBuku strategi;
@@ -409,52 +456,6 @@ class _BerandaOrangTuaState extends State<BerandaOrangTua> {
         _muatSemua();
       }
     });
-  }
-
-  /// Membuka layar Poin & Penukaran Poin untuk profil anak aktif.
-  ///
-  /// Tombol Perpustakaan/Progres di halaman Poin memakai pushReplacement,
-  /// jadi halaman Poin tidak tertinggal di tumpukan dan tombol Beranda di
-  /// sana cukup satu kali pop. Penjaga [_membukaPoin] mencegah tap ganda
-  /// membuka dua halaman Poin sekaligus.
-  Future<void> _bukaPoin() async {
-    final anak = _anakAktif;
-
-    if (anak == null) {
-      _pesan('Pilih profil anak terlebih dahulu.');
-      return;
-    }
-
-    if (_membukaPoin) return;
-    _membukaPoin = true;
-
-    final navigator = Navigator.of(context);
-
-    try {
-      await navigator.push<void>(
-        MaterialPageRoute<void>(
-          builder: (_) => PoinPenukaranPage(
-            anakId: anak.id,
-            namaAnakAwal: anak.namaPanggilan,
-            poinAwal: anak.poin,
-            onPerpustakaan: () => navigator.pushReplacement<void, void>(
-              MaterialPageRoute<void>(
-                builder: (_) => Perpustakaan(anakId: anak.id),
-              ),
-            ),
-            onProgres: () => navigator.pushReplacement<void, void>(
-              MaterialPageRoute<void>(
-                builder: (_) => ProgresBelajar(anakId: anak.id),
-              ),
-            ),
-          ),
-        ),
-      );
-    } finally {
-      _membukaPoin = false;
-    }
-
-    if (mounted) await _muatSemua();
   }
 
   /// Membuka layar Progres Belajar milik anggota lain.
@@ -591,12 +592,22 @@ class _BerandaOrangTuaState extends State<BerandaOrangTua> {
     final anak = _anakAktif;
     if (anak == null) return;
 
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => DetailBuku(buku: buku, anakId: anak.id),
+    FocusScope.of(context).unfocus();
+    final kePoin = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => DetailBuku(
+          buku: buku,
+          anakId: anak.id,
+          tampilkanTombolPoin: true,
+        ),
       ),
     );
-    if (mounted) _segarkanSetelahKembali();
+    if (!mounted) return;
+    if (kePoin == true) {
+      await _bukaPoin();
+    } else {
+      _segarkanSetelahKembali();
+    }
   }
 
   /// Membuka koleksi untuk profil yang sedang aktif.
@@ -615,6 +626,37 @@ class _BerandaOrangTuaState extends State<BerandaOrangTua> {
     if (mounted) _segarkanSetelahKembali();
   }
 
+  // Poin tetap menggunakan halaman dan layanan milik anggota lain.
+  Future<void> _bukaPoin() async {
+    final anak = _anakAktif;
+    if (anak == null) {
+      _pesan('Pilih profil anak terlebih dahulu.');
+      return;
+    }
+    if (_membukaPoin) return;
+    _membukaPoin = true;
+    FocusScope.of(context).unfocus();
+    try {
+      final tujuan = await bukaHalamanPoin(
+        context,
+        anakId: anak.id,
+        namaAnak: anak.namaPanggilan,
+        poin: anak.poin,
+      );
+      if (!mounted) return;
+      // Muat saldo/progres terbaru setelah penukaran atau membaca.
+      await _muatSemua();
+      if (!mounted) return;
+      if (tujuan == TujuanPoin.perpustakaan) {
+        await _bukaPerpustakaan();
+      } else if (tujuan == TujuanPoin.progres) {
+        await _bukaProgres();
+      }
+    } finally {
+      _membukaPoin = false;
+    }
+  }
+
   // ---------------------------------------------------------------------------
   // TAMPILAN
   // ---------------------------------------------------------------------------
@@ -622,80 +664,86 @@ class _BerandaOrangTuaState extends State<BerandaOrangTua> {
   @override
   Widget build(BuildContext context) {
     return KerangkaSeluler(
-      child: Column(
-        children: [
-          _bilahAtas(),
-          Expanded(child: _isi()),
-          _navigasiBawah(),
-        ],
+      child: LayoutBuilder(
+        builder: (context, batas) => Column(
+          children: [
+            if (batas.maxHeight >= 100) _bilahAtas(),
+            Expanded(child: _isi()),
+            if (batas.maxHeight >= 200) _navigasiBawah(),
+          ],
+        ),
       ),
     );
   }
 
-  /// Bilah atas: saldo poin anak dan avatar.
+  /// Bilah atas: nama aplikasi, saldo poin, dan akses profil anak.
   Widget _bilahAtas() {
     final anak = _anakAktif;
 
     return Container(
       width: double.infinity,
-      color: Warna.biruMuda,
-      padding: const EdgeInsets.fromLTRB(20, 12, 16, 12),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.end,
-        children: [
-          IconButton(
-            tooltip: 'Keluar',
-            onPressed: _konfirmasiLogout,
-            icon: const Icon(
-              Icons.logout_rounded,
-              color: Warna.biruTua,
-            ),
-          ),
-          const Spacer(),
-          if (anak != null)
-            InkWell(
-              borderRadius: BorderRadius.circular(20),
-              onTap: _bukaPoin,
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 18,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: Warna.persik,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  '${anak.poin} Poin',
-                  style: gaya(14),
-                ),
-              ),
-            ),
-          const SizedBox(width: 12),
-          Tooltip(
-            message: 'Pilih atau kelola profil anak',
-            child: InkWell(
-              onTap: _bukaProfilAnak,
-              customBorder: const CircleBorder(),
-              child: Container(
-                width: 40,
-                height: 40,
-                alignment: Alignment.center,
-                decoration: const BoxDecoration(
-                  color: Warna.kuning,
-                  shape: BoxShape.circle,
-                ),
-                child: Text(
-                  anak?.hurufAwal ?? '?',
-                  style: gaya(
-                    16,
-                    warna: Warna.biruTua,
+      color: const Color(0xFF6096C0),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final ringkas = constraints.maxWidth < 260;
+          return Row(
+            children: [
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'Pustakoo',
+                      style: gaya(24, warna: Colors.white),
+                    ),
                   ),
                 ),
               ),
-            ),
-          ),
-        ],
+              if (anak != null) ...[
+                SizedBox(width: ringkas ? 4 : 10),
+                InkWell(
+                  borderRadius: BorderRadius.circular(24),
+                  onTap: _bukaPoin,
+                  child: Container(
+                    constraints: BoxConstraints(
+                      maxWidth: ringkas ? 76 : 138,
+                    ),
+                    padding: EdgeInsets.symmetric(
+                      horizontal: ringkas ? 6 : 16,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFD180),
+                      borderRadius: BorderRadius.circular(24),
+                    ),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('${anak.poin} Poin', style: gaya(14)),
+                    ),
+                  ),
+                ),
+              ],
+              SizedBox(width: ringkas ? 4 : 12),
+              Tooltip(
+                message: 'Pilih atau kelola profil anak',
+                child: InkWell(
+                  onTap: _bukaProfilAnak,
+                  customBorder: const CircleBorder(),
+                  child: SizedBox(
+                    width: ringkas ? 36 : 48,
+                    height: 48,
+                    child: Center(
+                      child: Panda(ukuran: ringkas ? 34 : 44),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -721,6 +769,7 @@ class _BerandaOrangTuaState extends State<BerandaOrangTua> {
       onRefresh: _muatSemua,
       color: Warna.biruTua,
       child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: EdgeInsets.zero,
         children: [
           _kepala(),
@@ -748,9 +797,13 @@ class _BerandaOrangTuaState extends State<BerandaOrangTua> {
                 ] else ...[
                   _bagianLanjutkan(),
                   const SizedBox(height: 24),
-                  _bagianRekomendasi(),
+                  _kartuTips(),
                   const SizedBox(height: 24),
+                  _kolomCari(),
+                  const SizedBox(height: 10),
                   _bagianKategori(),
+                  const SizedBox(height: 14),
+                  _bagianRekomendasi(),
                   const SizedBox(height: 24),
                   _bagianMisi(),
                 ],
@@ -762,63 +815,121 @@ class _BerandaOrangTuaState extends State<BerandaOrangTua> {
     );
   }
 
-  /// Sapaan, maskot, dan informasi anak yang sedang dipilih.
+  /// Banner sambutan menggunakan nama profil anak yang sedang aktif.
   Widget _kepala() {
     final anak = _anakAktif;
-
-    final String sapaan;
-    final String keterangan;
-
-    if (anak == null) {
-      sapaan = 'Halo, Ayah & Bunda!';
-      keterangan = 'Yuk baca bareng si kecil hari ini';
-    } else {
-      sapaan = 'Halo, ${anak.namaPanggilan}!';
-      keterangan =
-          'Didampingi ${anak.namaOrangTua ?? 'orang tua'} • ${anak.keteranganUsia}';
-    }
+    final sapaan =
+        anak == null ? 'Halo, Ayah & Bunda!' : 'Halo, ${anak.namaPanggilan}!';
+    const keterangan = 'Yuk lanjut petualangan membaca hari ini!';
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
-      child: Row(
-        children: [
-          Container(
-            width: 78,
-            height: 78,
-            decoration: BoxDecoration(
-              color: Colors.white,
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: Warna.biruMuda,
-                width: 2,
-              ),
-            ),
-            child: const Center(
-              child: Panda(ukuran: 52),
-            ),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            begin: Alignment.centerLeft,
+            end: Alignment.centerRight,
+            colors: [Color(0xFF377BAE), Color(0xFF4A85B0)],
           ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
+          borderRadius: BorderRadius.circular(26),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x26003A5A),
+              blurRadius: 6,
+              offset: Offset(0, 3),
+            ),
+          ],
+        ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final ringkas = constraints.maxWidth < 240;
+            final maskot = Container(
+              width: ringkas ? 52 : 66,
+              height: ringkas ? 52 : 66,
+              decoration: BoxDecoration(
+                color: const Color(0x33FFFFFF),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Center(child: Panda(ukuran: ringkas ? 38 : 50)),
+            );
+            final teks = Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  sapaan,
-                  style: gaya(23),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(sapaan, style: gaya(23, warna: Colors.white)),
+                    if (anak != null) _indikatorStreak(),
+                  ],
                 ),
-                const SizedBox(height: 2),
+                const SizedBox(height: 4),
                 Text(
                   keterangan,
-                  style: gaya(
-                    12,
-                    warna: Warna.biruGelap,
-                    tinggi: 1.3,
-                  ),
+                  style: gaya(14, warna: Colors.white, tinggi: 1.4),
                 ),
               ],
-            ),
+            );
+            if (ringkas) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [maskot, const SizedBox(height: 10), teks],
+              );
+            }
+            return Row(
+              children: [
+                maskot,
+                const SizedBox(width: 14),
+                Expanded(child: teks),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  /// Angka hanya ditampilkan jika data streak berhasil dimuat.
+  Widget _indikatorStreak() {
+    final streak = _streak;
+    final aktif = (streak?.jumlahHari ?? 0) > 0;
+    final label = streak != null
+        ? '${streak.jumlahHari} Hari'
+        : (_galatStreak ? '— Hari' : '...');
+    final keterangan = streak != null
+        ? 'Hari membaca berturut-turut: ${streak.jumlahHari}'
+        : (_galatStreak
+            ? 'Streak belum tersedia. Segarkan Beranda untuk mencoba lagi.'
+            : 'Memuat aktivitas membaca');
+    return Tooltip(
+      message: keterangan,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFFF9E7),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.local_fire_department_rounded,
+                size: 18,
+                color: aktif ? const Color(0xFFF59E0B) : Colors.grey,
+              ),
+              const SizedBox(width: 4),
+              Text(
+                label,
+                style: gaya(12,
+                    warna: aktif ? const Color(0xFFB45309) : Warna.abuGelap),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -872,20 +983,147 @@ class _BerandaOrangTuaState extends State<BerandaOrangTua> {
     );
   }
 
+  /// Riwayat berdasarkan progres terakhir setiap buku milik anak aktif.
+  /// Bukan catatan semua sesi membaca.
+  Future<void> _tampilkanRiwayatBaca() async {
+    final anak = _anakAktif;
+    if (anak == null || _memuatDataAnak) return;
+
+    if (_galatProgres != null || _galatBuku != null) {
+      _pesan('Riwayat belum dapat dimuat. Silakan coba lagi.');
+      return;
+    }
+
+    final daftar = List<ProgresMembaca>.of(_progres);
+    final bukuPerId = {for (final buku in _buku) buku.id: buku};
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (konteksRiwayat) => SafeArea(
+        top: false,
+        child: FractionallySizedBox(
+          heightFactor: 0.75,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text('Riwayat Membaca', style: gaya(19)),
+                    ),
+                    IconButton(
+                      tooltip: 'Tutup riwayat',
+                      onPressed: () => Navigator.pop(konteksRiwayat),
+                      icon: const Icon(Icons.close, color: Warna.biruTua),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+                  itemCount: daftar.length + 1,
+                  separatorBuilder: (_, __) => const SizedBox(height: 10),
+                  itemBuilder: (context, index) {
+                    if (index == 0) {
+                      return Text(
+                        daftar.isEmpty
+                            ? 'Belum ada riwayat membaca ${anak.namaPanggilan}.'
+                            : 'Progres terakhir setiap buku • ${anak.namaPanggilan}',
+                        style: gaya(12, warna: Warna.biruGelap),
+                      );
+                    }
+                    final progres = daftar[index - 1];
+                    final buku = bukuPerId[progres.bukuId];
+                    final total = buku?.jumlahHalaman;
+                    final halaman = progres.halamanTampil(total);
+                    final keterangan = progres.selesai
+                        ? 'Selesai dibaca'
+                        : total != null && total > 0
+                            ? 'Halaman $halaman dari $total'
+                            : 'Halaman $halaman';
+
+                    return Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Warna.latar,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Row(
+                        children: [
+                          if (buku != null)
+                            _sampulBuku(buku, lebar: 56, tinggi: 72)
+                          else
+                            const SizedBox(
+                              width: 56,
+                              height: 72,
+                              child: Icon(Icons.menu_book_outlined,
+                                  color: Warna.biruTua),
+                            ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  buku?.judul ?? 'Cerita tidak lagi tersedia',
+                                  style: gaya(14),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  keterangan,
+                                  style: gaya(12,
+                                      warna: progres.selesai
+                                          ? Warna.hijau
+                                          : Warna.biruGelap),
+                                ),
+                                if (buku == null) ...[
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    'Buku tidak dapat diakses saat ini.',
+                                    style: gaya(11, warna: Warna.biruGelap),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _bagianLanjutkan() {
     final lanjut = _lanjutan;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _judulBagian('Lanjutkan Membaca'),
+        _judulBagian(
+          'Terakhir Dibaca',
+          aksi: 'Riwayat',
+          onAksi: _tampilkanRiwayatBaca,
+        ),
         const SizedBox(height: 10),
         if (_galatBuku != null || _galatProgres != null)
           _kartuGalatBagian(_galatBuku ?? _galatProgres!)
         else if (lanjut == null)
           _kartuKosong(
-            'Belum ada bacaan yang sedang berjalan. Pilih cerita dari '
-            'rekomendasi di bawah untuk memulai.',
+            'Tidak ada bacaan yang sedang berjalan. Pilih cerita dari '
+            'rekomendasi di bawah atau buka Riwayat untuk melihat bacaan sebelumnya.',
           )
         else
           _kartuLanjutkan(lanjut),
@@ -897,75 +1135,126 @@ class _BerandaOrangTuaState extends State<BerandaOrangTua> {
     final buku = lanjut.buku;
     final progres = lanjut.progres;
     final total = buku.jumlahHalaman;
+    final halaman = progres.halamanTampil(total);
 
-    final adaTotal = total != null && total > 0;
-
-    // Progress bar hanya tampil jika total halaman valid.
-    final kemajuan = adaTotal
-        ? (progres.halamanTampil(total) / total).clamp(0.0, 1.0).toDouble()
+    // Persentase hanya dihitung jika jumlah halaman diketahui.
+    final kemajuan = total != null && total > 0
+        ? (halaman / total).clamp(0.0, 1.0).toDouble()
         : null;
+    final kategori = buku.kategori?.nama;
 
-    return InkWell(
-      borderRadius: BorderRadius.circular(22),
-      onTap: () => _bukaBaca(buku),
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: Warna.biruMuda,
-          borderRadius: BorderRadius.circular(22),
-        ),
-        child: Row(
-          children: [
-            _sampulBuku(
-              buku,
-              lebar: 72,
-              tinggi: 88,
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    buku.judul,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: gaya(16),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    adaTotal
-                        ? 'Halaman ${progres.halamanTampil(total)} dari $total'
-                        : buku.tanpaHalaman
-                            ? 'Cerita belum tersedia'
-                            : 'Halaman ${progres.halamanTerakhir}',
-                    style: gaya(
-                      12,
-                      warna: Warna.biruGelap,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  if (kemajuan != null)
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(6),
-                      child: LinearProgressIndicator(
-                        value: kemajuan,
-                        minHeight: 10,
-                        backgroundColor: Colors.white,
-                        color: Warna.emas,
-                      ),
-                    ),
-                ],
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(0xFFCDD5FA),
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: LayoutBuilder(
+        builder: (context, batas) {
+          final sempit = batas.maxWidth < 260;
+          final lebarSampul = batas.maxWidth >= 520 ? 108.0 : 78.0;
+          final sampul = _sampulBuku(
+            buku,
+            lebar: lebarSampul,
+            tinggi: lebarSampul * 1.42,
+          );
+          final informasi = Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFDFF2FC),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  total != null && total > 0
+                      ? 'Halaman $halaman dari $total'
+                      : 'Halaman $halaman',
+                  style: gaya(12),
+                ),
               ),
-            ),
-            const SizedBox(width: 8),
-            const Icon(
-              Icons.play_circle_fill_rounded,
-              color: Warna.biruTua,
-              size: 30,
-            ),
-          ],
-        ),
+              const SizedBox(height: 8),
+              Text(
+                buku.judul,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: gaya(16, warna: Warna.biruGelap),
+              ),
+              if (kategori != null && kategori.isNotEmpty) ...[
+                const SizedBox(height: 3),
+                Text(kategori, style: gaya(12, warna: Warna.abuGelap)),
+              ],
+              const SizedBox(height: 12),
+              if (kemajuan != null) ...[
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text('Progres Baca',
+                          style: gaya(12, warna: Warna.abuGelap)),
+                    ),
+                    Text('${(kemajuan * 100).round()}%', style: gaya(13)),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: LinearProgressIndicator(
+                    value: kemajuan,
+                    minHeight: 8,
+                    backgroundColor: const Color(0xFFDFF2FC),
+                    color: const Color(0xFF10B981),
+                  ),
+                ),
+              ] else
+                Text('Jumlah halaman belum diketahui',
+                    style: gaya(12, warna: Warna.abuGelap)),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: () => _bukaBaca(buku),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFFDFF2FC),
+                    foregroundColor: Warna.biruTua,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 10, vertical: 12),
+                    shape: const StadiumBorder(),
+                  ),
+                  child: Text(
+                    buku.hargaPoin == 0
+                        ? 'Lanjut Baca Bersama'
+                        : 'Lihat Detail Buku',
+                    textAlign: TextAlign.center,
+                    style: gaya(13),
+                  ),
+                ),
+              ),
+            ],
+          );
+
+          if (sempit) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(child: sampul),
+                const SizedBox(height: 12),
+                informasi,
+              ],
+            );
+          }
+
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              sampul,
+              const SizedBox(width: 14),
+              Expanded(child: informasi),
+            ],
+          );
+        },
       ),
     );
   }
@@ -988,18 +1277,24 @@ class _BerandaOrangTuaState extends State<BerandaOrangTua> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _judulBagian('Rekomendasi Buku'),
+        _judulBagian(
+          _sedangMenyaring ? 'Hasil Pencarian' : 'Rekomendasi Buku',
+          aksi: 'Lihat semua',
+          onAksi: () => _bukaPerpustakaan(kategoriId: _kategoriFilter),
+        ),
         const SizedBox(height: 4),
         Text(
-          minat.isEmpty
-              ? 'Pilihan dari semua cerita terbit'
-              : 'Sesuai minat: ${minat.map((k) => k.nama).join(', ')}',
+          _sedangMenyaring
+              ? '${rekomendasi.length} cerita ditemukan'
+              : minat.isEmpty
+                  ? 'Pilihan dari semua cerita terbit'
+                  : 'Sesuai minat: ${minat.map((k) => k.nama).join(', ')}',
           style: gaya(
             11,
             warna: Warna.biruGelap,
           ),
         ),
-        if (_galatMinat != null)
+        if (_galatMinat != null && !_sedangMenyaring)
           Padding(
             padding: const EdgeInsets.only(top: 4),
             child: Text(
@@ -1015,24 +1310,38 @@ class _BerandaOrangTuaState extends State<BerandaOrangTua> {
           _kartuKosong(
             'Belum ada cerita yang diterbitkan saat ini.',
           )
+        else if (rekomendasi.isEmpty)
+          _kartuKosong(
+              'Tidak ada cerita yang cocok dengan pencarian atau kategori.')
         else
           LayoutBuilder(
             builder: (context, constraints) {
-              final jumlahKolom = constraints.maxWidth >= 900
+              final lebar = constraints.maxWidth;
+              final jumlahKolom = lebar >= 900
                   ? 4
-                  : constraints.maxWidth >= 620
+                  : lebar >= 620
                       ? 3
-                      : 2;
-
+                      : lebar >= 270
+                          ? 2
+                          : 1;
+              const jarak = 12.0;
+              final lebarKartu =
+                  (lebar - jarak * (jumlahKolom - 1)) / jumlahKolom;
+              final skala = MediaQuery.textScalerOf(context);
+              final tinggi = lebarKartu * 4 / 3 +
+                  32 +
+                  skala.scale(14) * 2.4 +
+                  skala.scale(12) * 2.4 +
+                  skala.scale(10) * 1.2;
               return GridView.builder(
                 shrinkWrap: true,
                 padding: EdgeInsets.zero,
                 physics: const NeverScrollableScrollPhysics(),
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: jumlahKolom,
-                  crossAxisSpacing: 16,
+                  crossAxisSpacing: jarak,
                   mainAxisSpacing: 18,
-                  childAspectRatio: jumlahKolom == 2 ? 0.62 : 0.70,
+                  mainAxisExtent: tinggi,
                 ),
                 itemCount: rekomendasi.length,
                 itemBuilder: (context, i) => _kartuBuku(rekomendasi[i]),
@@ -1050,11 +1359,9 @@ class _BerandaOrangTuaState extends State<BerandaOrangTua> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: _sampulBuku(
-              buku,
-              lebar: double.infinity,
-            ),
+          AspectRatio(
+            aspectRatio: 3 / 4,
+            child: SampulBukuPerpustakaan(buku: buku, tampilkanHarga: true),
           ),
           const SizedBox(height: 10),
           Text(
@@ -1098,101 +1405,148 @@ class _BerandaOrangTuaState extends State<BerandaOrangTua> {
     );
   }
 
-  /// Menampilkan sampul buku menggunakan widget SampulCerita.
-  ///
-  /// Mendukung gambar dari URL dan data URI Base64.
-  /// Apabila sumber gambar kosong, tetap menampilkan huruf awal judul
-  /// dengan latar pastel sesuai desain Beranda sebelumnya.
-  Widget _sampulBuku(
-    Buku buku, {
-    double? lebar,
-    double? tinggi,
-  }) {
-    final warna = _warnaSampul[buku.id % _warnaSampul.length];
-    final url = buku.gambarSampul;
-
-    final huruf = Container(
-      width: 76,
-      height: 76,
-      alignment: Alignment.center,
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        shape: BoxShape.circle,
-      ),
-      child: Text(
-        buku.hurufAwal,
-        style: gaya(34),
-      ),
-    );
-
-    final cadangan = Container(
-      color: warna,
-      alignment: Alignment.center,
-      child: huruf,
-    );
-
+  /// Sampul menggunakan widget yang sama dengan Perpustakaan.
+  Widget _sampulBuku(Buku buku, {double? lebar, double? tinggi}) {
     return SizedBox(
       width: lebar ?? 56,
-      height: tinggi,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          if (url == null || url.trim().isEmpty) {
-            return ClipRRect(
-              borderRadius: BorderRadius.circular(20),
-              child: cadangan,
-            );
-          }
+      height: tinggi ?? 72,
+      child: SampulBukuPerpustakaan(buku: buku),
+    );
+  }
 
-          return SampulCerita(
-            sumber: url,
-            lebar: constraints.hasBoundedWidth ? constraints.maxWidth : 56.0,
-            tinggi: constraints.hasBoundedHeight ? constraints.maxHeight : 72.0,
-            radius: BorderRadius.circular(20),
-            warnaIkon: Warna.biruTua,
-            warnaLatar: warna,
-          );
-        },
+  Widget _kartuTips() {
+    // Tips editorial sederhana, bukan statistik kesehatan yang tidak terverifikasi.
+    const tips = [
+      'Luangkan waktu membaca bersama anak. Setelah selesai, ajak anak menceritakan kembali bagian favoritnya.',
+      'Biarkan anak memilih cerita yang disukai. Tanyakan apa yang menurutnya akan terjadi pada halaman berikutnya.',
+      'Saat bertemu kata baru, jelaskan maknanya dengan contoh sederhana dari kehidupan sehari-hari.',
+      'Bacalah bergantian dan beri anak kesempatan bertanya tentang tokoh atau gambar dalam cerita.',
+      'Coba membaca bersama selama 15 menit sebelum tidur jika waktunya memungkinkan.',
+      'Ajak anak menghubungkan cerita dengan pengalaman sehari-hari, tanpa terburu-buru mengoreksi jawabannya.',
+      'Apresiasi usaha anak memahami cerita dan nikmati waktu membaca bersama.',
+    ];
+    final tip = tips[DateTime.now().weekday - 1];
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: const [
+          BoxShadow(
+              color: Color(0x14003A5A), blurRadius: 3, offset: Offset(0, 2))
+        ],
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const CircleAvatar(
+            radius: 22,
+            backgroundColor: Color(0xFFFFF0C2),
+            child: Icon(Icons.lightbulb_rounded, color: Color(0xFFC76D00)),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text('Tips Bunda & Ayah', style: gaya(15)),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                          color: Warna.krem,
+                          borderRadius: BorderRadius.circular(8)),
+                      child: Text('Hari Ini',
+                          style: gaya(11, warna: const Color(0xFFA35400))),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(tip,
+                    style: gaya(13, warna: Warna.abuGelap, tinggi: 1.45)
+                        .copyWith(fontWeight: FontWeight.w500)),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
 
+  Widget _kolomCari() {
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(30),
+      borderSide: const BorderSide(color: Warna.biruMuda, width: 2),
+    );
+    return TextField(
+      controller: _pencarian,
+      onChanged: (_) => setState(() {}),
+      style: gaya(14),
+      textInputAction: TextInputAction.search,
+      decoration: InputDecoration(
+        hintText: 'Cari cerita...',
+        hintStyle: gaya(14),
+        prefixIcon: const Icon(Icons.search, color: Warna.biruTua),
+        suffixIcon: _pencarian.text.isEmpty
+            ? null
+            : IconButton(
+                tooltip: 'Hapus pencarian',
+                icon: const Icon(Icons.clear, color: Warna.biruTua),
+                onPressed: () => setState(_pencarian.clear),
+              ),
+        filled: true,
+        fillColor: Colors.white,
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        border: border,
+        enabledBorder: border,
+        focusedBorder: border.copyWith(
+            borderSide: const BorderSide(color: Warna.biruTua, width: 2)),
+      ),
+    );
+  }
+
+  Widget _chipKategori(String nama, int? id) {
+    final aktif = _kategoriFilter == id;
+    return ChoiceChip(
+      label: Text(nama, style: gaya(13)),
+      selected: aktif,
+      onSelected: (_) => setState(() => _kategoriFilter = id),
+      showCheckmark: false,
+      selectedColor: Warna.kuning,
+      backgroundColor: Colors.white,
+      side: BorderSide(color: aktif ? Warna.kuning : Warna.biruMuda, width: 2),
+      shape: const StadiumBorder(),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+    );
+  }
+
   Widget _bagianKategori() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _judulBagian(
-          'Kategori Cerita',
-          aksi: 'Lihat semua',
-          onAksi: () => _bukaPerpustakaan(),
-        ),
-        const SizedBox(height: 10),
-        if (_galatKategori != null)
-          _kartuGalatBagian(_galatKategori!)
-        else if (_kategori.isEmpty)
-          _kartuKosong('Belum ada kategori cerita.')
-        else
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final k in _kategori)
-                ActionChip(
-                  label: Text(
-                    k.nama,
-                    style: gaya(12),
-                  ),
-                  backgroundColor: Colors.white,
-                  side: const BorderSide(
-                    color: Warna.biruTitik,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  onPressed: () => _bukaPerpustakaan(kategoriId: k.id),
-                ),
+    if (_galatKategori != null) return _kartuGalatBagian(_galatKategori!);
+    return ScrollConfiguration(
+      behavior: ScrollConfiguration.of(context).copyWith(dragDevices: {
+        PointerDeviceKind.touch,
+        PointerDeviceKind.mouse,
+        PointerDeviceKind.stylus,
+        PointerDeviceKind.trackpad,
+      }),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            _chipKategori('Semua', null),
+            for (final kategori in _kategori) ...[
+              const SizedBox(width: 6),
+              _chipKategori(kategori.nama, kategori.id),
             ],
-          ),
-      ],
+          ],
+        ),
+      ),
     );
   }
 
@@ -1376,11 +1730,10 @@ class _BerandaOrangTuaState extends State<BerandaOrangTua> {
             ),
           ),
           const SizedBox(width: 12),
-          Text(
-            'Memuat data ${anak?.namaPanggilan ?? 'anak'}...',
-            style: gaya(
-              12,
-              warna: Warna.biruGelap,
+          Expanded(
+            child: Text(
+              'Memuat data ${anak?.namaPanggilan ?? 'anak'}...',
+              style: gaya(12, warna: Warna.biruGelap),
             ),
           ),
         ],

@@ -144,8 +144,14 @@ class SampulBukuPerpustakaan extends StatelessWidget {
 class DetailBuku extends StatefulWidget {
   final Buku buku;
   final int anakId;
+  final bool tampilkanTombolPoin;
 
-  const DetailBuku({super.key, required this.buku, required this.anakId});
+  const DetailBuku({
+    super.key,
+    required this.buku,
+    required this.anakId,
+    this.tampilkanTombolPoin = false,
+  });
 
   @override
   State<DetailBuku> createState() => _DetailBukuState();
@@ -156,8 +162,8 @@ class _DetailBukuState extends State<DetailBuku> {
 
   Future<void> _bukaBaca() async {
     final buku = widget.buku;
-    // Tahap ini hanya mengizinkan buku yang harganya terverifikasi gratis.
-    // Kepemilikan dan penukaran poin belum terintegrasi.
+    // Akses langsung hanya untuk buku gratis. Buku berbayar memakai
+    // alur penukaran/baca dari halaman Poin sampai kepemilikan terverifikasi.
     if (_membukaBaca ||
         buku.hargaPoin != 0 ||
         buku.tanpaHalaman ||
@@ -210,8 +216,12 @@ class _DetailBukuState extends State<DetailBuku> {
       labelTombol = 'Akses belum tersedia';
       catatan = 'Harga buku belum dapat dipastikan.';
     } else if (harga > 0) {
-      labelTombol = 'Tukar dengan $harga Poin';
-      catatan = 'Penukaran poin dan kepemilikan buku belum terintegrasi.';
+      labelTombol = widget.tampilkanTombolPoin
+          ? 'Buka Menu Poin'
+          : 'Tukar dengan $harga Poin';
+      catatan = widget.tampilkanTombolPoin
+          ? 'Harga cerita: $harga poin. Buka tab Tukar Cerita untuk menukar atau membaca cerita yang sudah terbuka.'
+          : 'Buka menu Poin untuk memeriksa akses cerita.';
     } else {
       labelTombol = 'Mulai Membaca';
       catatan = buku.jumlahHalamanBelumDiketahui
@@ -284,7 +294,17 @@ class _DetailBukuState extends State<DetailBuku> {
           ],
           const SizedBox(height: 24),
           TombolPustakoo(
-              label: labelTombol, onTap: bisaBaca ? _bukaBaca : null),
+            label: labelTombol,
+            onTap: bisaBaca
+                ? _bukaBaca
+                : widget.tampilkanTombolPoin &&
+                        harga != null &&
+                        harga > 0 &&
+                        !buku.tanpaHalaman &&
+                        buku.status == 'diterbitkan'
+                    ? () => Navigator.of(context).pop(true)
+                    : null,
+          ),
         ],
       ),
     );

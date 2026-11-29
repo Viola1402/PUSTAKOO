@@ -86,14 +86,24 @@ class _PerpustakaanState extends State<Perpustakaan> {
   Future<void> _bukaDetail(Buku buku) async {
     if (_membukaHalaman) return;
     _membukaHalaman = true;
+    bool? kePoin;
     try {
       FocusScope.of(context).unfocus();
-      await Navigator.of(context).push<void>(MaterialPageRoute<void>(
-        builder: (_) => DetailBuku(buku: buku, anakId: widget.anakId),
+      kePoin = await Navigator.of(context).push<bool>(MaterialPageRoute<bool>(
+        builder: (_) => DetailBuku(
+          buku: buku,
+          anakId: widget.anakId,
+          tampilkanTombolPoin: true,
+        ),
       ));
-      if (mounted) await _muat();
     } finally {
       _membukaHalaman = false;
+    }
+    if (!mounted) return;
+    if (kePoin == true) {
+      await _bukaPoin();
+    } else {
+      await _muat();
     }
   }
 
