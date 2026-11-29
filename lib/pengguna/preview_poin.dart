@@ -9,11 +9,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import 'pengguna/layanan_poin.dart';
-import 'pengguna/model_poin.dart';
-import 'pengguna/navigasi_bawah_pustakoo.dart';
-import 'pengguna/poin_penukaran.dart';
-import 'pengguna/tema_pustakoo.dart';
+import 'layanan_poin.dart';
+import 'model_poin.dart';
+import 'navigasi_bawah_pustakoo.dart';
+import 'poin_penukaran.dart';
+import 'tema_pustakoo.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -286,21 +286,21 @@ class _BerandaUjiState extends State<_BerandaUji> {
             onTap: [
               () {},
               () => Navigator.of(context).push<void>(
-                MaterialPageRoute<void>(
-                  builder: (_) => _HalamanTujuan(
-                    nama: 'Perpustakaan',
-                    layanan: widget.layanan,
+                    MaterialPageRoute<void>(
+                      builder: (_) => _HalamanTujuan(
+                        nama: 'Perpustakaan',
+                        layanan: widget.layanan,
+                      ),
+                    ),
                   ),
-                ),
-              ),
               () => Navigator.of(context).push<void>(
-                MaterialPageRoute<void>(
-                  builder: (_) => _HalamanTujuan(
-                    nama: 'Progres Belajar',
-                    layanan: widget.layanan,
+                    MaterialPageRoute<void>(
+                      builder: (_) => _HalamanTujuan(
+                        nama: 'Progres Belajar',
+                        layanan: widget.layanan,
+                      ),
+                    ),
                   ),
-                ),
-              ),
               _bukaPoin,
             ],
             ikon: const [
