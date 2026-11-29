@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -12,8 +10,6 @@ import 'model_misi.dart';
 import 'navigasi_bawah_pustakoo.dart';
 import 'perpustakaan.dart';
 import 'poin_penukaran.dart';
-import 'navigasi_bawah_pustakoo.dart';
-import 'perpustakaan.dart';
 import 'tema_pustakoo.dart';
 
 /// Layar Progres Belajar.
@@ -195,10 +191,7 @@ class _ProgresBelajarState extends State<ProgresBelajar> {
   static int _nilaiTerbaik(RiwayatKuis s) {
     final titik = s.titik;
     if (titik.isEmpty) return 0;
-    return titik
-        .map((t) => t.nilai)
-        .reduce((a, b) => a > b ? a : b)
-        .round();
+    return titik.map((t) => t.nilai).reduce((a, b) => a > b ? a : b).round();
   }
 
   int get _nilaiTerbaikSemua => _skor.isEmpty ? 0 : _nilaiTerbaik(_skor.first);
@@ -248,66 +241,6 @@ class _ProgresBelajarState extends State<ProgresBelajar> {
           anakId: widget.anakId,
           bukuId: buku.id,
           judul: buku.judul,
-  // ---------------------------------------------------------------------------
-  // NAVIGASI BAWAH (sama dengan Beranda dan Perpustakaan)
-  // ---------------------------------------------------------------------------
-
-  /// Kembali ke Beranda (layar paling bawah di tumpukan halaman).
-  void _keBeranda() {
-    Navigator.popUntil(context, (route) => route.isFirst);
-  }
-
-  /// Membuka Perpustakaan di atas Beranda.
-  void _bukaPerpustakaan() {
-    // Navigator diambil dulu karena layar ini ikut tertutup saat popUntil.
-    final navigator = Navigator.of(context);
-    final anakId = widget.anakId;
-
-    navigator.popUntil((route) => route.isFirst);
-    navigator.push(
-      MaterialPageRoute<void>(
-        builder: (_) => Perpustakaan(anakId: anakId),
-      ),
-    );
-  }
-
-  void _infoPoin() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Fitur poin masih dalam pengembangan.'),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
-  }
-
-  Widget _navigasiBawah() {
-    return NavigasiBawahPustakoo(
-      onTap: [
-        () => _keBeranda(),
-        () => _bukaPerpustakaan(),
-        () {},
-        () => _infoPoin(),
-      ],
-      ikon: const [
-        Icons.home_outlined,
-        Icons.menu_book_outlined,
-        Icons.pie_chart_outline,
-        Icons.star_outlined,
-      ],
-      label: const ['Beranda', 'Perpustakaan', 'Progres', 'Poin'],
-      indexAktif: 2,
-    );
-  }
-
-  // HEADER HALAMAN
-  Widget _kepala() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(8, 12, 20, 22),
-      decoration: const BoxDecoration(
-        color: Warna.biruMuda,
-        borderRadius: BorderRadius.vertical(
-          bottom: Radius.circular(28),
         ),
       ),
     );
@@ -531,8 +464,7 @@ class _ProgresBelajarState extends State<ProgresBelajar> {
                 ),
               ),
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
                 decoration: BoxDecoration(
                   color: const Color(0xFFFFF9E7),
                   borderRadius: BorderRadius.circular(10),
@@ -676,9 +608,8 @@ class _ProgresBelajarState extends State<ProgresBelajar> {
     final adaTotal = total != null && total > 0;
     final halaman = progres.halamanTampil(total);
 
-    final kemajuan = adaTotal
-        ? (halaman / total).clamp(0.0, 1.0).toDouble()
-        : null;
+    final kemajuan =
+        adaTotal ? (halaman / total).clamp(0.0, 1.0).toDouble() : null;
 
     final sisaHalaman = adaTotal ? (total - halaman).clamp(1, total) : 1;
 
@@ -770,8 +701,8 @@ class _ProgresBelajarState extends State<ProgresBelajar> {
                   borderRadius: BorderRadius.circular(16),
                   onTap: () => _baca(buku),
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 12, vertical: 7),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
                     child: Row(
                       children: [
                         Text('Lanjut Baca', style: gaya(11.5)),
@@ -798,9 +729,8 @@ class _ProgresBelajarState extends State<ProgresBelajar> {
   Widget _kartuMisi(MisiAnak item, int urutan) {
     final selesai = item.selesai;
     final persen = (item.kemajuan * 100).round();
-    final unit = item.misi.judul.toLowerCase().contains('kuis')
-        ? 'kuis'
-        : 'cerita';
+    final unit =
+        item.misi.judul.toLowerCase().contains('kuis') ? 'kuis' : 'cerita';
 
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
@@ -1138,15 +1068,6 @@ class _ProgresBelajarState extends State<ProgresBelajar> {
       ],
       label: const ['Beranda', 'Perpustakaan', 'Progres', 'Poin'],
       indexAktif: 2,
-  @override
-  Widget build(BuildContext context) {
-    return KerangkaSeluler(
-      child: Column(
-        children: [
-          Expanded(child: _isi()),
-          _navigasiBawah(),
-        ],
-      ),
     );
   }
 }
@@ -1186,9 +1107,7 @@ class _GrafikSkor extends CustomPainter {
     final lebar = size.width - padX * 2;
     final tinggi = size.height - atas - bawah;
 
-    final nilaiMaks = _data
-        .map((t) => t.nilai)
-        .reduce((a, b) => a > b ? a : b);
+    final nilaiMaks = _data.map((t) => t.nilai).reduce((a, b) => a > b ? a : b);
     final indeksJuara = _data.indexWhere((t) => t.nilai == nilaiMaks);
 
     Offset posisi(int i) {
@@ -1258,8 +1177,4 @@ class _GrafikSkor extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _GrafikSkor lama) => true;
-}
-  bool shouldRepaint(covariant _GrafikSkor lama) {
-    return true;
-  }
 }
