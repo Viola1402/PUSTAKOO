@@ -3,10 +3,6 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../model/kategori_model.dart';
 
-// ==========================================================
-// REPOSITORY KELOLA KATEGORI
-// ==========================================================
-
 abstract class KategoriRepository {
   Future<DataKategori> muatKategori();
 
@@ -17,10 +13,6 @@ abstract class KategoriRepository {
 
   Future<bool> hapusKategori(int id);
 }
-
-// ==========================================================
-// REPOSITORY SUPABASE
-// ==========================================================
 
 class SupabaseKategoriRepository implements KategoriRepository {
   final SupabaseClient _klien;
@@ -68,7 +60,7 @@ class SupabaseKategoriRepository implements KategoriRepository {
         dimuatPada: DateTime.now(),
       );
     } catch (error) {
-      debugPrint('Kategori: gagal memuat data ($error)');
+      debugPrint('Kategori gagal dimuat: $error');
       rethrow;
     }
   }
@@ -90,9 +82,16 @@ class SupabaseKategoriRepository implements KategoriRepository {
         await _klien.from('kategori').update(data).eq('id', id);
       }
 
+      debugPrint('Kategori berhasil disimpan.');
       return true;
+    } on PostgrestException catch (error) {
+      debugPrint('Supabase gagal menyimpan kategori: ${error.message}');
+      debugPrint('Kode: ${error.code}');
+      debugPrint('Detail: ${error.details}');
+      debugPrint('Hint: ${error.hint}');
+      return false;
     } catch (error) {
-      debugPrint('Kategori: gagal menyimpan ($error)');
+      debugPrint('Gagal menyimpan kategori: $error');
       return false;
     }
   }
@@ -100,7 +99,6 @@ class SupabaseKategoriRepository implements KategoriRepository {
   @override
   Future<bool> hapusKategori(int id) async {
     try {
-      // Cek apakah kategori masih digunakan oleh buku.
       final bukuTerkait =
           await _klien.from('buku').select('id').eq('kategori_id', id).limit(1);
 
@@ -110,18 +108,17 @@ class SupabaseKategoriRepository implements KategoriRepository {
       }
 
       await _klien.from('kategori').delete().eq('id', id);
-
       return true;
+    } on PostgrestException catch (error) {
+      debugPrint('Supabase gagal menghapus kategori: ${error.message}');
+      debugPrint('Kode: ${error.code}');
+      return false;
     } catch (error) {
-      debugPrint('Kategori: gagal menghapus ($error)');
+      debugPrint('Gagal menghapus kategori: $error');
       return false;
     }
   }
 }
-
-// ==========================================================
-// REPOSITORY DATA CONTOH
-// ==========================================================
 
 class ContohKategoriRepository implements KategoriRepository {
   const ContohKategoriRepository();
@@ -144,10 +141,6 @@ class ContohKategoriRepository implements KategoriRepository {
     return false;
   }
 }
-
-// ==========================================================
-// DATA CONTOH
-// ==========================================================
 
 DataKategori contohDataKategori({DateTime? dimuatPada}) {
   const daftar = <KategoriCerita>[
@@ -206,10 +199,6 @@ DataKategori contohDataKategori({DateTime? dimuatPada}) {
     dimuatPada: dimuatPada ?? DateTime.now(),
   );
 }
-
-// ==========================================================
-// PEMBANTU KONVERSI
-// ==========================================================
 
 String _teks(dynamic nilai, [String nilaiAwal = '-']) {
   if (nilai == null) return nilaiAwal;
