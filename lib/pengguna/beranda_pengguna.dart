@@ -13,6 +13,7 @@ import 'model_anak.dart';
 import 'model_buku.dart';
 import 'model_kategori.dart';
 import 'model_misi.dart';
+import 'poin_penukaran.dart';
 import 'progres_belajar.dart';
 import 'rekomendasi_buku.dart';
 import 'tema_pustakoo.dart';
@@ -47,6 +48,7 @@ class _BerandaOrangTuaState extends State<BerandaOrangTua> {
   List<Anak> _daftarAnak = [];
   int? _anakAktifId;
   bool _membukaProfil = false;
+  bool _membukaPoin = false;
 
   // Data milik anak yang sedang dipilih.
   List<Buku> _buku = [];
@@ -409,6 +411,52 @@ class _BerandaOrangTuaState extends State<BerandaOrangTua> {
     });
   }
 
+  /// Membuka layar Poin & Penukaran Poin untuk profil anak aktif.
+  ///
+  /// Tombol Perpustakaan/Progres di halaman Poin memakai pushReplacement,
+  /// jadi halaman Poin tidak tertinggal di tumpukan dan tombol Beranda di
+  /// sana cukup satu kali pop. Penjaga [_membukaPoin] mencegah tap ganda
+  /// membuka dua halaman Poin sekaligus.
+  Future<void> _bukaPoin() async {
+    final anak = _anakAktif;
+
+    if (anak == null) {
+      _pesan('Pilih profil anak terlebih dahulu.');
+      return;
+    }
+
+    if (_membukaPoin) return;
+    _membukaPoin = true;
+
+    final navigator = Navigator.of(context);
+
+    try {
+      await navigator.push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => PoinPenukaranPage(
+            anakId: anak.id,
+            namaAnakAwal: anak.namaPanggilan,
+            poinAwal: anak.poin,
+            onPerpustakaan: () => navigator.pushReplacement<void, void>(
+              MaterialPageRoute<void>(
+                builder: (_) => Perpustakaan(anakId: anak.id),
+              ),
+            ),
+            onProgres: () => navigator.pushReplacement<void, void>(
+              MaterialPageRoute<void>(
+                builder: (_) => ProgresBelajar(anakId: anak.id),
+              ),
+            ),
+          ),
+        ),
+      );
+    } finally {
+      _membukaPoin = false;
+    }
+
+    if (mounted) await _muatSemua();
+  }
+
   /// Membuka layar Progres Belajar milik anggota lain.
   Future<void> _bukaProgres() async {
     final anak = _anakAktif;
@@ -607,7 +655,7 @@ class _BerandaOrangTuaState extends State<BerandaOrangTua> {
           if (anak != null)
             InkWell(
               borderRadius: BorderRadius.circular(20),
-              onTap: () => _infoPengembangan('Penukaran poin'),
+              onTap: _bukaPoin,
               child: Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 18,
@@ -1432,7 +1480,7 @@ class _BerandaOrangTuaState extends State<BerandaOrangTua> {
         () {},
         () => _bukaPerpustakaan(),
         () => _bukaProgres(),
-        () => _infoPengembangan('Penukaran poin'),
+        _bukaPoin,
       ],
       ikon: ikonNav,
       label: labelNav,
