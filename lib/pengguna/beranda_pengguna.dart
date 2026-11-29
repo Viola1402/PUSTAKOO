@@ -6,6 +6,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../autentikasi/login.dart';
 import '../widgets/sampul_cerita.dart';
 import 'baca_buku.dart';
+import 'detail_buku.dart';
+import 'perpustakaan.dart';
 import 'layanan_beranda.dart';
 import 'model_anak.dart';
 import 'model_buku.dart';
@@ -347,6 +349,12 @@ class _BerandaOrangTuaState extends State<BerandaOrangTua> {
 
     if (anak == null) return;
 
+    // Jangan membuka buku berbayar atau harga yang belum terverifikasi.
+    if (buku.hargaPoin != 0) {
+      await _tampilkanDetailBuku(buku);
+      return;
+    }
+
     // Buku yang belum mempunyai halaman tidak dapat dibuka.
     if (buku.tanpaHalaman) {
       _pesan('Cerita "${buku.judul}" belum tersedia untuk dibaca.');
@@ -530,191 +538,33 @@ class _BerandaOrangTuaState extends State<BerandaOrangTua> {
     );
   }
 
-  /// Detail singkat buku.
-  /// Halaman detail lengkap akan dikerjakan pada fitur Perpustakaan.
+  /// Detail yang sama digunakan oleh Beranda dan Perpustakaan.
   Future<void> _tampilkanDetailBuku(Buku buku) async {
-    await showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (sheetContext) => Container(
-        decoration: const BoxDecoration(
-          color: Warna.latar,
-          borderRadius: BorderRadius.vertical(
-            top: Radius.circular(26),
-          ),
-        ),
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-        child: SafeArea(
-          top: false,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 46,
-                    height: 5,
-                    decoration: BoxDecoration(
-                      color: Warna.biruTitik,
-                      borderRadius: BorderRadius.circular(3),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 18),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _sampulBuku(
-                      buku,
-                      lebar: 92,
-                      tinggi: 120,
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            buku.judul,
-                            style: gaya(19),
-                          ),
-                          const SizedBox(height: 4),
-                          if (buku.keteranganSingkat.isNotEmpty)
-                            Text(
-                              buku.keteranganSingkat,
-                              style: gaya(
-                                12,
-                                warna: Warna.biruGelap,
-                              ),
-                            ),
-                          const SizedBox(height: 10),
-                          _keteranganHalaman(
-                            buku,
-                            onPeriksaUlang: () {
-                              Navigator.pop(sheetContext);
-                              _muatSemua();
-                            },
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                if (buku.deskripsi != null) ...[
-                  const SizedBox(height: 18),
-                  Text(
-                    'Sinopsis',
-                    style: gaya(14),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    buku.deskripsi!,
-                    style: gaya(
-                      12,
-                      warna: Warna.biruGelap,
-                      tinggi: 1.45,
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 20),
-                TombolPustakoo(
-                  label: 'Mulai Membaca',
-                  onTap: buku.tanpaHalaman
-                      ? null
-                      : () {
-                          Navigator.pop(sheetContext);
-                          _bukaBaca(buku);
-                        },
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  'Detail buku lengkap akan tersedia di halaman Perpustakaan.',
-                  textAlign: TextAlign.center,
-                  style: gaya(
-                    10,
-                    warna: Warna.biruGelap,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
+    final anak = _anakAktif;
+    if (anak == null) return;
+
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => DetailBuku(buku: buku, anakId: anak.id),
       ),
     );
+    if (mounted) _segarkanSetelahKembali();
   }
 
-  /// Keterangan jumlah halaman dengan tiga keadaan:
-  /// sudah ada isi, belum mempunyai halaman, dan belum diketahui.
-  Widget _keteranganHalaman(
-    Buku buku, {
-    VoidCallback? onPeriksaUlang,
-  }) {
-    if (buku.punyaHalaman) {
-      return Text(
-        '${buku.jumlahHalaman} halaman',
-        style: gaya(
-          12,
-          warna: Warna.biruGelap,
-        ),
-      );
+  /// Membuka koleksi untuk profil yang sedang aktif.
+  Future<void> _bukaPerpustakaan({int? kategoriId}) async {
+    final anak = _anakAktif;
+    if (anak == null) {
+      _pesan('Pilih profil anak terlebih dahulu.');
+      return;
     }
 
-    if (buku.tanpaHalaman) {
-      return Row(
-        children: [
-          const Icon(
-            Icons.menu_book_rounded,
-            size: 15,
-            color: Warna.abuGelap,
-          ),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Text(
-              'Cerita belum tersedia',
-              style: gaya(
-                12,
-                warna: Warna.abuGelap,
-              ),
-            ),
-          ),
-        ],
-      );
-    }
-
-    // Null berarti jumlah halaman belum diketahui.
-    // Buku tidak langsung dianggap tidak memiliki halaman.
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'Jumlah halaman belum diketahui.',
-          style: gaya(
-            12,
-            warna: Warna.abuGelap,
-          ),
-        ),
-        SizedBox(
-          height: 34,
-          child: TextButton(
-            onPressed: onPeriksaUlang,
-            style: TextButton.styleFrom(
-              padding: EdgeInsets.zero,
-              minimumSize: const Size(0, 34),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-            child: Text(
-              'Periksa ulang',
-              style: gaya(
-                11,
-                warna: Warna.biruTua,
-              ),
-            ),
-          ),
-        ),
-      ],
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => Perpustakaan(anakId: anak.id, kategoriAwal: kategoriId),
+      ),
     );
+    if (mounted) _segarkanSetelahKembali();
   }
 
   // ---------------------------------------------------------------------------
@@ -1265,7 +1115,7 @@ class _BerandaOrangTuaState extends State<BerandaOrangTua> {
         _judulBagian(
           'Kategori Cerita',
           aksi: 'Lihat semua',
-          onAksi: () => _infoPengembangan('Perpustakaan digital'),
+          onAksi: () => _bukaPerpustakaan(),
         ),
         const SizedBox(height: 10),
         if (_galatKategori != null)
@@ -1290,8 +1140,7 @@ class _BerandaOrangTuaState extends State<BerandaOrangTua> {
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(20),
                   ),
-                  onPressed: () =>
-                      _infoPengembangan('Daftar cerita per kategori'),
+                  onPressed: () => _bukaPerpustakaan(kategoriId: k.id),
                 ),
             ],
           ),
@@ -1581,7 +1430,7 @@ class _BerandaOrangTuaState extends State<BerandaOrangTua> {
     return NavigasiBawahPustakoo(
       onTap: [
         () {},
-        () => _infoPengembangan('Perpustakaan digital'),
+        () => _bukaPerpustakaan(),
         () => _bukaProgres(),
         () => _infoPengembangan('Penukaran poin'),
       ],
