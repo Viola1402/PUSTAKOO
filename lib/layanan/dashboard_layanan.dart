@@ -87,13 +87,18 @@ class SupabaseDashboardRepository implements DashboardRepository {
 
     final namaAnak = <String, String>{};
     for (final item in anak) {
-      namaAnak[_teks(item['id'], '')] =
-          _teks(item['nama_panggilan'], 'Ananda');
+      namaAnak[_teks(item['id'], '')] = _teks(item['nama_panggilan'], 'Ananda');
     }
 
     final judulBuku = <String, String>{};
     for (final item in buku) {
       judulBuku[_teks(item['id'], '')] = _teks(item['judul'], 'Tanpa Judul');
+    }
+
+    final gambarBuku = <String, String>{};
+
+    for (final item in buku) {
+      gambarBuku[_teks(item['id'], '')] = _teks(item['gambar_sampul'], '');
     }
 
     final namaKategori = <String, String>{};
@@ -109,8 +114,7 @@ class SupabaseDashboardRepository implements DashboardRepository {
 
     final judulMisi = <String, String>{};
     for (final item in misi) {
-      judulMisi[_teks(item['id'], '')] =
-          _teks(item['judul'], 'Misi Membaca');
+      judulMisi[_teks(item['id'], '')] = _teks(item['judul'], 'Misi Membaca');
     }
 
     // ------------------------------------------------------
@@ -204,8 +208,7 @@ class SupabaseDashboardRepository implements DashboardRepository {
         level: _teks(item['tingkat_membaca'], 'Belum diatur'),
         pembaca: pembacaBuku[id] ?? 0,
         nilaiKuis: rataRata,
-        diterbitkan:
-            _teks(item['status'], '').toLowerCase() == 'diterbitkan',
+        diterbitkan: _teks(item['status'], '').toLowerCase() == 'diterbitkan',
         gambarSampul: _teks(item['gambar_sampul'], ''),
       );
     }).toList()
@@ -228,6 +231,7 @@ class SupabaseDashboardRepository implements DashboardRepository {
           namaAnak: namaAnak[_teks(item['anak_id'], '')] ?? 'Ananda',
           judulBuku: judulBuku[idBuku] ?? 'sebuah cerita',
           selesai: _teks(item['status'], '').toLowerCase() == 'selesai',
+          gambarSampul: gambarBuku[idBuku],
           waktu: _waktu(item['terakhir_diperbarui']),
         ),
       );
@@ -292,7 +296,9 @@ class SupabaseDashboardRepository implements DashboardRepository {
       final nilai = riwayat
           .where((item) {
             final waktu = _waktu(item['waktu_selesai']);
-            return waktu != null && waktu.isAfter(mulai) && waktu.isBefore(akhir);
+            return waktu != null &&
+                waktu.isAfter(mulai) &&
+                waktu.isBefore(akhir);
           })
           .map((item) => _desimal(item['nilai']))
           .toList();
@@ -313,9 +319,8 @@ class SupabaseDashboardRepository implements DashboardRepository {
     }).length;
 
     final ringkasan = RingkasanDashboard(
-      ceritaTerpopuler: ceritaPopuler.isEmpty
-          ? 'Belum ada data'
-          : ceritaPopuler.first.judul,
+      ceritaTerpopuler:
+          ceritaPopuler.isEmpty ? 'Belum ada data' : ceritaPopuler.first.judul,
       rataRataKuis: rataPekanIni.round(),
       selisihKuis: (rataPekanIni - rataPekanLalu).round(),
       persentaseMisi:
@@ -360,9 +365,7 @@ class SupabaseDashboardRepository implements DashboardRepository {
 
       final data = urut == null
           ? await penyaring.limit(batas)
-          : await penyaring
-              .order(urut, ascending: false)
-              .limit(batas);
+          : await penyaring.order(urut, ascending: false).limit(batas);
 
       return List<Map<String, dynamic>>.from(data);
     } catch (error) {

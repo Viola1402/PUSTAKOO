@@ -868,7 +868,9 @@ class KartuStatistikPengguna extends StatelessWidget {
       Icons.savings_outlined,
     ][jenis];
 
-    final nilaiTampil = nilai is double
+    // Total Akun, Total Anak, dan Total Koin ditampilkan
+    // sebagai bilangan bulat. Rata-rata tetap satu desimal.
+    final nilaiTampil = jenis == 2
         ? nilai.toStringAsFixed(1).replaceAll('.', ',')
         : FormatPengguna.angka(nilai.toInt());
 
