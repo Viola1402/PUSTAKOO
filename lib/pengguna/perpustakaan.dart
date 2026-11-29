@@ -7,7 +7,7 @@ import 'layanan_beranda.dart';
 import 'model_buku.dart';
 import 'model_kategori.dart';
 import 'navigasi_bawah_pustakoo.dart';
-import 'navigasi_poin_pengguna.dart';
+import 'poin_penukaran.dart';
 import 'progres_belajar.dart';
 import 'tema_pustakoo.dart';
 
@@ -120,23 +120,32 @@ class _PerpustakaanState extends State<Perpustakaan> {
     }
   }
 
+  /// Membuka layar Poin & Penukaran Poin milik profil anak aktif.
+  ///
+  /// - Beranda: satu operasi popUntil ke rute akar (tanpa pop beruntun).
+  /// - Perpustakaan: callback null sehingga halaman Poin hanya ditutup sekali.
+  /// - Progres: pushReplacement agar halaman Poin tidak tertinggal.
   Future<void> _bukaPoin() async {
     if (_membukaHalaman) return;
     _membukaHalaman = true;
-    TujuanPoin? tujuan;
     try {
       FocusScope.of(context).unfocus();
-      tujuan = await bukaHalamanPoin(context, anakId: widget.anakId);
+      final navigator = Navigator.of(context);
+
+      await navigator.push<void>(MaterialPageRoute<void>(
+        builder: (_) => PoinPenukaranPage(
+          anakId: widget.anakId,
+          onBeranda: () => navigator.popUntil((rute) => rute.isFirst),
+          onProgres: () => navigator.pushReplacement<void, void>(
+            MaterialPageRoute<void>(
+              builder: (_) => ProgresBelajar(anakId: widget.anakId),
+            ),
+          ),
+        ),
+      ));
     } finally {
       _membukaHalaman = false;
     }
-    if (!mounted) return;
-    if (tujuan == TujuanPoin.beranda) {
-      Navigator.of(context).pop();
-      return;
-    }
-    if (tujuan == TujuanPoin.progres) await _bukaProgres();
-    if (mounted) await _muat();
   }
 
   Widget _kepala() {
