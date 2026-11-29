@@ -14,8 +14,8 @@ class LayananPoinUji implements LayananPoin {
   int jumlahTukar = 0;
   final Set<int> terbuka = {2};
 
-  PoinAnak get anak =>
-      PoinAnak(id: 1, namaPanggilan: 'Rani', namaOrangTua: 'Bunda', poin: saldo);
+  PoinAnak get anak => PoinAnak(
+      id: 1, namaPanggilan: 'Rani', namaOrangTua: 'Bunda', poin: saldo);
 
   @override
   Future<PoinAnak> ambilAnak(int anakId) async => anak;
@@ -214,7 +214,8 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('popup konfirmasi menampilkan rincian poin dan Batal tidak '
+  testWidgets(
+      'popup konfirmasi menampilkan rincian poin dan Batal tidak '
       'memotong poin', (tester) async {
     final layanan = LayananPoinUji();
 

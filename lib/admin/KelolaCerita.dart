@@ -1,8 +1,10 @@
 import 'dart:typed_data';
 
+import 'package:docx_to_text/docx_to_text.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:syncfusion_flutter_pdf/pdf.dart' as sf;
 
 import '../widgets/sampul_cerita.dart';
 import 'admin_shell.dart';
@@ -91,7 +93,6 @@ class _KelolaCeritaPageState extends State<KelolaCeritaPage> {
     if (nilai == null || nilai.toString().trim().isEmpty) {
       return defaultValue;
     }
-
     return nilai.toString();
   }
 
@@ -106,7 +107,6 @@ class _KelolaCeritaPageState extends State<KelolaCeritaPage> {
     );
 
     if (hasil.isEmpty) return 'Tanpa Kategori';
-
     return teks(hasil.first['nama'], 'Tanpa Kategori');
   }
 
@@ -135,17 +135,11 @@ class _KelolaCeritaPageState extends State<KelolaCeritaPage> {
     }).toList();
 
     if (urutanTerpilih == 'Judul A-Z') {
-      hasil.sort(
-        (a, b) => teks(a['judul']).compareTo(teks(b['judul'])),
-      );
+      hasil.sort((a, b) => teks(a['judul']).compareTo(teks(b['judul'])));
     } else if (urutanTerpilih == 'Judul Z-A') {
-      hasil.sort(
-        (a, b) => teks(b['judul']).compareTo(teks(a['judul'])),
-      );
+      hasil.sort((a, b) => teks(b['judul']).compareTo(teks(a['judul'])));
     } else {
-      hasil.sort(
-        (a, b) => angka(b['id']).compareTo(angka(a['id'])),
-      );
+      hasil.sort((a, b) => angka(b['id']).compareTo(angka(a['id'])));
     }
 
     return hasil;
@@ -155,9 +149,7 @@ class _KelolaCeritaPageState extends State<KelolaCeritaPage> {
     if (nama == 'Semua') return cerita.length;
 
     return cerita
-        .where(
-          (item) => namaKategori(item['kategori_id']) == nama,
-        )
+        .where((item) => namaKategori(item['kategori_id']) == nama)
         .length;
   }
 
@@ -177,9 +169,7 @@ class _KelolaCeritaPageState extends State<KelolaCeritaPage> {
     await dialogCerita(item: item);
   }
 
-  Future<void> dialogCerita({
-    Map<String, dynamic>? item,
-  }) async {
+  Future<void> dialogCerita({Map<String, dynamic>? item}) async {
     final isEdit = item != null;
 
     final judulController = TextEditingController(
@@ -212,6 +202,7 @@ class _KelolaCeritaPageState extends State<KelolaCeritaPage> {
 
     bool pakaiUnggahan =
         gambarController.text.trim().startsWith(awalanDataGambar);
+
     Uint8List? bytesSampul;
     String? namaSampul;
 
@@ -281,18 +272,14 @@ class _KelolaCeritaPageState extends State<KelolaCeritaPage> {
                       _labelForm('Judul Cerita'),
                       TextField(
                         controller: judulController,
-                        decoration: _dekorasiForm(
-                          'Masukkan judul cerita',
-                        ),
+                        decoration: _dekorasiForm('Masukkan judul cerita'),
                       ),
                       const SizedBox(height: 14),
                       _labelForm('Deskripsi'),
                       TextField(
                         controller: deskripsiController,
                         maxLines: 3,
-                        decoration: _dekorasiForm(
-                          'Masukkan deskripsi cerita',
-                        ),
+                        decoration: _dekorasiForm('Masukkan deskripsi cerita'),
                       ),
                       const SizedBox(height: 14),
                       _labelForm('Kategori'),
@@ -319,9 +306,7 @@ class _KelolaCeritaPageState extends State<KelolaCeritaPage> {
                       DropdownButtonFormField<String>(
                         value: tingkatMembaca,
                         isExpanded: true,
-                        decoration: _dekorasiForm(
-                          'Pilih tingkat membaca',
-                        ),
+                        decoration: _dekorasiForm('Pilih tingkat membaca'),
                         items: const [
                           DropdownMenuItem(
                             value: 'Pemula',
@@ -383,9 +368,7 @@ class _KelolaCeritaPageState extends State<KelolaCeritaPage> {
                                 ? _kotakUnggah(
                                     namaBerkas: namaSampul,
                                     sedangMenyimpan: menyimpan,
-                                    onPilih: () => pilihBerkas(
-                                      setDialogState,
-                                    ),
+                                    onPilih: () => pilihBerkas(setDialogState),
                                     onHapus: () => setDialogState(() {
                                       bytesSampul = null;
                                       namaSampul = null;
@@ -418,9 +401,7 @@ class _KelolaCeritaPageState extends State<KelolaCeritaPage> {
                       DropdownButtonFormField<String>(
                         value: status,
                         isExpanded: true,
-                        decoration: _dekorasiForm(
-                          'Pilih status cerita',
-                        ),
+                        decoration: _dekorasiForm('Pilih status cerita'),
                         items: const [
                           DropdownMenuItem(
                             value: 'draf',
@@ -461,6 +442,7 @@ class _KelolaCeritaPageState extends State<KelolaCeritaPage> {
                           final judul = judulController.text.trim();
                           final deskripsi = deskripsiController.text.trim();
                           final gambarUrl = gambarController.text.trim();
+
                           final gambar = pakaiUnggahan && bytesSampul != null
                               ? dataUriGambar(
                                   bytesSampul!,
@@ -523,7 +505,8 @@ class _KelolaCeritaPageState extends State<KelolaCeritaPage> {
                             });
 
                             tampilkanPesan(
-                              'Gagal menyimpan cerita: ${_pesanGalatDb(e)}',
+                              'Gagal menyimpan cerita: '
+                              '${_pesanGalatDb(e)}',
                             );
                           }
                         },
@@ -659,10 +642,7 @@ class _KelolaCeritaPageState extends State<KelolaCeritaPage> {
       hintText: hint,
       filled: true,
       fillColor: latar,
-      contentPadding: const EdgeInsets.symmetric(
-        horizontal: 12,
-        vertical: 12,
-      ),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(9),
         borderSide: BorderSide(color: garis),
@@ -753,7 +733,7 @@ class _KelolaCeritaPageState extends State<KelolaCeritaPage> {
       try {
         await supabase.from(tabel).delete().eq('buku_id', id);
       } catch (_) {
-        // Tabel turunan opsional; kegagalan di sini tidak menghentikan hapus buku.
+        // Tabel turunan opsional.
       }
     }
   }
@@ -795,7 +775,6 @@ class _KelolaCeritaPageState extends State<KelolaCeritaPage> {
       try {
         terhapus = await _hapusBarisBuku(id);
       } on PostgrestException catch (e) {
-        // 23503: masih ada data turunan yang mereferensikan buku ini.
         if (e.code != '23503') rethrow;
 
         await _hapusDataTurunan(id);
@@ -804,22 +783,18 @@ class _KelolaCeritaPageState extends State<KelolaCeritaPage> {
 
       if (!terhapus) {
         if (!mounted) return;
-
         setState(() => sedangMemuat = false);
 
         tampilkanPesan(
-          'Cerita gagal dihapus: tidak ada data yang terhapus. Kemungkinan '
-          'policy DELETE untuk tabel buku belum dibuat di Supabase (RLS).',
+          'Cerita gagal dihapus. Periksa policy DELETE tabel buku.',
         );
         return;
       }
 
       await muatCerita();
-
       tampilkanPesan('Cerita berhasil dihapus.');
     } catch (e) {
       if (mounted) setState(() => sedangMemuat = false);
-
       tampilkanPesan('Gagal menghapus cerita: ${_pesanGalatDb(e)}');
     }
   }
@@ -878,10 +853,7 @@ class _KelolaCeritaPageState extends State<KelolaCeritaPage> {
             backgroundColor: biru,
             foregroundColor: Colors.white,
             elevation: 0,
-            padding: const EdgeInsets.symmetric(
-              horizontal: 15,
-              vertical: 14,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 14),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(8),
             ),
@@ -989,9 +961,7 @@ class _KelolaCeritaPageState extends State<KelolaCeritaPage> {
                 Expanded(
                   child: TextField(
                     onChanged: (value) {
-                      setState(() {
-                        pencarian = value;
-                      });
+                      setState(() => pencarian = value);
                     },
                     decoration: const InputDecoration(
                       hintText: 'Cari judul cerita...',
@@ -1015,9 +985,7 @@ class _KelolaCeritaPageState extends State<KelolaCeritaPage> {
                 return InkWell(
                   borderRadius: BorderRadius.circular(20),
                   onTap: () {
-                    setState(() {
-                      kategoriTerpilih = nama;
-                    });
+                    setState(() => kategoriTerpilih = nama);
                   },
                   child: Container(
                     padding: const EdgeInsets.symmetric(
@@ -1039,33 +1007,16 @@ class _KelolaCeritaPageState extends State<KelolaCeritaPage> {
                   ),
                 );
               }),
-              const SizedBox(width: 8),
               _dropdownFilter(
                 statusTerpilih,
-                const [
-                  'Semua Status',
-                  'Diterbitkan',
-                  'Draft',
-                ],
-                (value) {
-                  setState(() {
-                    statusTerpilih = value;
-                  });
-                },
+                const ['Semua Status', 'Diterbitkan', 'Draft'],
+                (value) => setState(() => statusTerpilih = value),
                 135,
               ),
               _dropdownFilter(
                 urutanTerpilih,
-                const [
-                  'Terbaru',
-                  'Judul A-Z',
-                  'Judul Z-A',
-                ],
-                (value) {
-                  setState(() {
-                    urutanTerpilih = value;
-                  });
-                },
+                const ['Terbaru', 'Judul A-Z', 'Judul Z-A'],
+                (value) => setState(() => urutanTerpilih = value),
                 145,
               ),
             ],
@@ -1153,16 +1104,8 @@ class _KelolaCeritaPageState extends State<KelolaCeritaPage> {
                   spacing: 6,
                   runSpacing: 5,
                   children: [
-                    _label(
-                      kategoriNama,
-                      const Color(0xFFE0F2FE),
-                      biru,
-                    ),
-                    _label(
-                      tingkat,
-                      const Color(0xFFE8EDFF),
-                      biruTua,
-                    ),
+                    _label(kategoriNama, const Color(0xFFE0F2FE), biru),
+                    _label(tingkat, const Color(0xFFE8EDFF), biruTua),
                     _label(
                       status,
                       status == 'Diterbitkan'
@@ -1239,10 +1182,7 @@ class _KelolaCeritaPageState extends State<KelolaCeritaPage> {
 
   Widget _label(String tulisan, Color background, Color warna) {
     return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 9,
-        vertical: 5,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
       decoration: BoxDecoration(
         color: background,
         borderRadius: BorderRadius.circular(20),
@@ -1258,35 +1198,7 @@ class _KelolaCeritaPageState extends State<KelolaCeritaPage> {
     );
   }
 
-  Widget _infoCerita(IconData icon, String tulisan) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 4),
-      child: Row(
-        children: [
-          Icon(
-            icon,
-            size: 14,
-            color: const Color(0xFF64748B),
-          ),
-          const SizedBox(width: 5),
-          Expanded(
-            child: Text(
-              tulisan,
-              style: const TextStyle(
-                fontSize: 10,
-                color: Color(0xFF64748B),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _aksiCerita(
-    Map<String, dynamic> item,
-    String status,
-  ) {
+  Widget _aksiCerita(Map<String, dynamic> item, String status) {
     return Wrap(
       spacing: 5,
       runSpacing: 5,
@@ -1326,9 +1238,7 @@ class _KelolaCeritaPageState extends State<KelolaCeritaPage> {
                 : Icons.visibility_outlined,
             size: 14,
           ),
-          label: Text(
-            status == 'Diterbitkan' ? 'Tarik' : 'Terbitkan',
-          ),
+          label: Text(status == 'Diterbitkan' ? 'Tarik' : 'Terbitkan'),
           style: ElevatedButton.styleFrom(
             backgroundColor:
                 status == 'Diterbitkan' ? const Color(0xFFFFF1DF) : biru,
@@ -1410,10 +1320,7 @@ class _KelolaCeritaPageState extends State<KelolaCeritaPage> {
             ),
           ),
           const SizedBox(height: 6),
-          Text(
-            pesanError ?? '',
-            style: const TextStyle(fontSize: 11),
-          ),
+          Text(pesanError ?? '', style: const TextStyle(fontSize: 11)),
           TextButton.icon(
             onPressed: muatCerita,
             icon: const Icon(Icons.refresh),
@@ -1456,12 +1363,11 @@ class _KelolaCeritaPageState extends State<KelolaCeritaPage> {
   }
 }
 
-// ==========================================================
-// DIALOG KELOLA HALAMAN CERITA (tabel halaman_buku)
-// ==========================================================
-
 class _DialogHalaman extends StatefulWidget {
-  const _DialogHalaman({required this.bukuId, required this.judul});
+  const _DialogHalaman({
+    required this.bukuId,
+    required this.judul,
+  });
 
   final dynamic bukuId;
   final String judul;
@@ -1473,14 +1379,36 @@ class _DialogHalaman extends StatefulWidget {
 class _DialogHalamanState extends State<_DialogHalaman> {
   final supabase = Supabase.instance.client;
 
+  static const String bucketIlustrasi = 'ilustrasi-halaman';
+
   List<Map<String, dynamic>> halaman = [];
   bool memuat = true;
+  bool mengimpor = false;
   String? error;
+
+  int get nomorTerakhir {
+    if (halaman.isEmpty) return 0;
+
+    return halaman
+        .map((e) => int.tryParse('${e['nomor_halaman']}') ?? 0)
+        .fold<int>(
+          0,
+          (terbesar, nomor) => nomor > terbesar ? nomor : terbesar,
+        );
+  }
 
   @override
   void initState() {
     super.initState();
     muat();
+  }
+
+  void pesan(String isi) {
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(isi)),
+    );
   }
 
   Future<void> muat() async {
@@ -1514,13 +1442,100 @@ class _DialogHalamanState extends State<_DialogHalaman> {
     }
   }
 
+  // ========================================================
+  // UPLOAD ILUSTRASI
+  // ========================================================
+
+  Future<String?> uploadIlustrasi(
+    Uint8List bytes,
+    String namaFile,
+  ) async {
+    try {
+      final ekstensi = namaFile.split('.').last.toLowerCase();
+
+      final tipe = {
+            'jpg': 'image/jpeg',
+            'jpeg': 'image/jpeg',
+            'png': 'image/png',
+            'webp': 'image/webp',
+            'gif': 'image/gif',
+          }[ekstensi] ??
+          'application/octet-stream';
+
+      final namaAman = namaFile.replaceAll(
+        RegExp(r'[^a-zA-Z0-9._-]'),
+        '_',
+      );
+
+      final lokasi =
+          '${widget.bukuId}/${DateTime.now().microsecondsSinceEpoch}_$namaAman';
+
+      await supabase.storage.from(bucketIlustrasi).uploadBinary(
+            lokasi,
+            bytes,
+            fileOptions: FileOptions(
+              contentType: tipe,
+              upsert: true,
+            ),
+          );
+
+      return supabase.storage.from(bucketIlustrasi).getPublicUrl(lokasi);
+    } catch (e) {
+      pesan('Gagal mengunggah ilustrasi: $e');
+      return null;
+    }
+  }
+
+  Future<void> pilihIlustrasi(
+    TextEditingController controller,
+    StateSetter atur,
+  ) async {
+    try {
+      final hasil = await FilePicker.platform.pickFiles(
+        type: FileType.image,
+        withData: true,
+      );
+
+      if (hasil == null || hasil.files.isEmpty) return;
+
+      final file = hasil.files.first;
+      final bytes = file.bytes;
+
+      if (bytes == null || bytes.isEmpty) {
+        pesan('Gambar tidak dapat dibaca.');
+        return;
+      }
+
+      if (bytes.lengthInBytes > 2 * 1024 * 1024) {
+        pesan('Ukuran ilustrasi maksimal 2 MB.');
+        return;
+      }
+
+      final url = await uploadIlustrasi(bytes, file.name);
+
+      if (url == null) return;
+
+      controller.text = url;
+      atur(() {});
+      pesan('Ilustrasi berhasil diunggah.');
+    } catch (e) {
+      pesan('Gagal memilih ilustrasi: $e');
+    }
+  }
+
+  // ========================================================
+  // FORM TAMBAH / EDIT MANUAL
+  // ========================================================
+
   Future<void> form({Map<String, dynamic>? item}) async {
     final nomor = TextEditingController(
-      text: '${item?['nomor_halaman'] ?? (halaman.length + 1)}',
+      text: '${item?['nomor_halaman'] ?? nomorTerakhir + 1}',
     );
+
     final isi = TextEditingController(
       text: '${item?['isi_halaman'] ?? ''}',
     );
+
     final ilustrasi = TextEditingController(
       text: '${item?['ilustrasi'] ?? ''}',
     );
@@ -1546,38 +1561,72 @@ class _DialogHalamanState extends State<_DialogHalaman> {
                 ),
               ),
               content: SizedBox(
-                width: 420,
+                width: 440,
                 child: SingleChildScrollView(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       TextField(
                         controller: nomor,
                         keyboardType: TextInputType.number,
                         decoration: const InputDecoration(
                           labelText: 'Nomor Halaman',
-                          hintText: 'Contoh: 1',
                         ),
                       ),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 12),
                       TextField(
                         controller: isi,
-                        maxLines: 5,
+                        maxLines: 7,
                         decoration: const InputDecoration(
                           labelText: 'Isi Halaman',
-                          hintText: 'Teks cerita untuk halaman ini',
+                          hintText: 'Tulis isi cerita...',
                           alignLabelWithHint: true,
                         ),
                       ),
-                      const SizedBox(height: 10),
-                      TextField(
-                        controller: ilustrasi,
-                        decoration: const InputDecoration(
-                          labelText: 'Ilustrasi (URL)',
-                          hintText: 'https://contoh.com/ilustrasi.jpg',
-                          helperText: 'Boleh dikosongkan.',
+                      const SizedBox(height: 16),
+                      const Text(
+                        'Ilustrasi Halaman',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          color: GayaAdmin.biruTua,
                         ),
                       ),
+                      const SizedBox(height: 8),
+                      TextField(
+                        controller: ilustrasi,
+                        onChanged: (_) => atur(() {}),
+                        decoration: const InputDecoration(
+                          hintText: 'URL ilustrasi',
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: menyimpan
+                              ? null
+                              : () => pilihIlustrasi(ilustrasi, atur),
+                          icon: const Icon(Icons.upload_file),
+                          label: const Text('Unggah Ilustrasi'),
+                        ),
+                      ),
+                      if (ilustrasi.text.trim().startsWith('http')) ...[
+                        const SizedBox(height: 10),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(10),
+                          child: Image.network(
+                            ilustrasi.text.trim(),
+                            height: 150,
+                            width: double.infinity,
+                            fit: BoxFit.contain,
+                            errorBuilder: (_, __, ___) => const Text(
+                              'Pratinjau gambar tidak tersedia.',
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -1594,24 +1643,28 @@ class _DialogHalamanState extends State<_DialogHalaman> {
                       : () async {
                           final nomorHalaman =
                               int.tryParse(nomor.text.trim()) ?? 0;
+
                           final teksHalaman = isi.text.trim();
                           final urlIlustrasi = ilustrasi.text.trim();
 
                           if (nomorHalaman < 1) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Nomor halaman minimal 1.'),
-                              ),
-                            );
+                            pesan('Nomor halaman minimal 1.');
                             return;
                           }
 
                           if (teksHalaman.isEmpty) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Isi halaman wajib diisi.'),
-                              ),
-                            );
+                            pesan('Isi halaman wajib diisi.');
+                            return;
+                          }
+
+                          final nomorDipakai = halaman.any((h) {
+                            return h['id'] != item?['id'] &&
+                                int.tryParse('${h['nomor_halaman']}') ==
+                                    nomorHalaman;
+                          });
+
+                          if (nomorDipakai) {
+                            pesan('Nomor halaman tersebut sudah digunakan.');
                             return;
                           }
 
@@ -1637,8 +1690,8 @@ class _DialogHalamanState extends State<_DialogHalaman> {
 
                               if (hasil.isEmpty) {
                                 throw Exception(
-                                  'Halaman tidak terupdate. Kemungkinan policy '
-                                  'UPDATE pada tabel halaman_buku belum dibuat.',
+                                  'Halaman tidak terupdate. Periksa policy '
+                                  'UPDATE tabel halaman_buku.',
                                 );
                               }
                             }
@@ -1648,22 +1701,12 @@ class _DialogHalamanState extends State<_DialogHalaman> {
                             Navigator.pop(dialogContext);
                             await muat();
 
-                            if (!mounted) return;
-
-                            ScaffoldMessenger.of(this.context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Halaman berhasil disimpan.'),
-                              ),
-                            );
+                            pesan('Halaman berhasil disimpan.');
                           } catch (e) {
                             atur(() => menyimpan = false);
-                            ScaffoldMessenger.of(this.context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  'Gagal menyimpan halaman: '
-                                  '${_pesanGalatDb(e)}',
-                                ),
-                              ),
+                            pesan(
+                              'Gagal menyimpan halaman: '
+                              '${_pesanGalatDb(e)}',
                             );
                           }
                         },
@@ -1694,6 +1737,407 @@ class _DialogHalamanState extends State<_DialogHalaman> {
     ilustrasi.dispose();
   }
 
+  // ========================================================
+  // IMPORT PDF
+  // ========================================================
+
+  Future<List<Map<String, String>>> bacaPdf(Uint8List bytes) async {
+    final dokumen = sf.PdfDocument(inputBytes: bytes);
+
+    try {
+      final hasil = <Map<String, String>>[];
+      final ekstraktor = sf.PdfTextExtractor(dokumen);
+
+      for (int i = 0; i < dokumen.pages.count; i++) {
+        final teks = ekstraktor.extractText(
+          startPageIndex: i,
+          endPageIndex: i,
+        );
+
+        hasil.add({
+          'isi': teks.trim(),
+          'ilustrasi': '',
+        });
+      }
+
+      return hasil;
+    } finally {
+      dokumen.dispose();
+    }
+  }
+
+  // ========================================================
+  // IMPORT WORD
+  // ========================================================
+
+  List<Map<String, String>> bacaWord(String teksDokumen) {
+    final hasil = <Map<String, String>>[];
+
+    final teksBersih =
+        teksDokumen.replaceAll('\r\n', '\n').replaceAll('\r', '\n').trim();
+
+    if (teksBersih.isEmpty) return hasil;
+
+    final pola = RegExp(
+      r'(?im)^\s*halaman\s+\d+\s*:?\s*$',
+    );
+
+    final bagian = teksBersih.split(pola);
+
+    for (final teksHalaman in bagian) {
+      final isi = teksHalaman.trim();
+
+      if (isi.isEmpty) continue;
+
+      hasil.add({
+        'isi': isi,
+        'ilustrasi': '',
+      });
+    }
+
+    if (hasil.isEmpty) {
+      hasil.add({
+        'isi': teksBersih,
+        'ilustrasi': '',
+      });
+    }
+
+    return hasil;
+  }
+
+  // ========================================================
+  // PILIH DAN BACA DOKUMEN
+  // ========================================================
+
+  Future<void> importDokumen() async {
+    String namaFile = 'Dokumen';
+
+    try {
+      final hasil = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['pdf', 'docx'],
+        withData: true,
+      );
+
+      if (hasil == null || hasil.files.isEmpty) return;
+
+      final file = hasil.files.first;
+      namaFile = file.name;
+
+      final bytes = file.bytes;
+
+      if (bytes == null || bytes.isEmpty) {
+        throw Exception('File kosong atau gagal dibaca oleh browser.');
+      }
+
+      if (!mounted) return;
+
+      setState(() => mengimpor = true);
+
+      final ekstensi = file.extension?.toLowerCase();
+
+      debugPrint('IMPORT DIMULAI: $namaFile');
+      debugPrint('UKURAN FILE: ${bytes.length} bytes');
+      debugPrint('EKSTENSI: $ekstensi');
+
+      List<Map<String, String>> hasilHalaman;
+
+      if (ekstensi == 'pdf') {
+        debugPrint('MULAI EKSTRAK PDF');
+        hasilHalaman = await bacaPdf(bytes);
+      } else if (ekstensi == 'docx') {
+        debugPrint('MULAI EKSTRAK WORD');
+
+        final teksDokumen = docxToText(bytes);
+
+        debugPrint(
+          'HASIL EKSTRAK WORD: ${teksDokumen.length} karakter',
+        );
+
+        hasilHalaman = bacaWord(teksDokumen);
+      } else {
+        throw Exception('Format file tidak didukung.');
+      }
+
+      hasilHalaman = hasilHalaman
+          .where((e) => (e['isi'] ?? '').trim().isNotEmpty)
+          .toList();
+
+      debugPrint('JUMLAH HALAMAN: ${hasilHalaman.length}');
+
+      if (!mounted) return;
+
+      setState(() => mengimpor = false);
+
+      if (hasilHalaman.isEmpty) {
+        pesan(
+          'Dokumen berhasil dibuka, tetapi teks tidak ditemukan. '
+          'Pastikan PDF bukan hasil scan.',
+        );
+        return;
+      }
+
+      await pratinjauImport(
+        hasilHalaman,
+        namaFile: namaFile,
+      );
+    } catch (e, stackTrace) {
+      debugPrint('GAGAL IMPORT: $namaFile');
+      debugPrint('PENYEBAB: $e');
+      debugPrint('STACK TRACE: $stackTrace');
+
+      if (mounted) {
+        setState(() => mengimpor = false);
+        pesan('Gagal membaca $namaFile: $e');
+      }
+    }
+  }
+  // ========================================================
+  // PRATINJAU DAN EDIT HALAMAN HASIL IMPORT
+  // ========================================================
+
+  Future<void> pratinjauImport(
+    List<Map<String, String>> data, {
+    required String namaFile,
+  }) async {
+    final daftar = data.map((e) {
+      return {
+        'isi': TextEditingController(text: e['isi'] ?? ''),
+        'ilustrasi': TextEditingController(text: e['ilustrasi'] ?? ''),
+      };
+    }).toList();
+
+    bool menyimpan = false;
+
+    try {
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) {
+          return StatefulBuilder(
+            builder: (context, atur) {
+              Future<void> pilihGambar(int index) async {
+                await pilihIlustrasi(
+                  daftar[index]['ilustrasi']!,
+                  atur,
+                );
+              }
+
+              return AlertDialog(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                title: const Text(
+                  'Pratinjau Import Halaman',
+                  style: TextStyle(
+                    color: GayaAdmin.biruTua,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16,
+                  ),
+                ),
+                content: SizedBox(
+                  width: 550,
+                  height: 480,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Dokumen: $namaFile',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: GayaAdmin.teksAbu,
+                        ),
+                      ),
+                      const SizedBox(height: 5),
+                      Text(
+                        '${daftar.length} halaman ditemukan. '
+                        'Halaman lama tidak akan ditimpa.',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: GayaAdmin.biru,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Expanded(
+                        child: daftar.isEmpty
+                            ? const Center(
+                                child: Text('Tidak ada halaman untuk diimpor.'),
+                              )
+                            : ListView.builder(
+                                itemCount: daftar.length,
+                                itemBuilder: (context, index) {
+                                  final halamanBaru = nomorTerakhir + index + 1;
+
+                                  return Container(
+                                    margin: const EdgeInsets.only(bottom: 12),
+                                    padding: const EdgeInsets.all(12),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFF7F8FC),
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(
+                                        color: GayaAdmin.garis,
+                                      ),
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Expanded(
+                                              child: Text(
+                                                'Halaman $halamanBaru',
+                                                style: const TextStyle(
+                                                  fontWeight: FontWeight.bold,
+                                                  color: GayaAdmin.biruTua,
+                                                ),
+                                              ),
+                                            ),
+                                            IconButton(
+                                              tooltip: 'Hapus dari pratinjau',
+                                              onPressed: menyimpan
+                                                  ? null
+                                                  : () {
+                                                      atur(() {
+                                                        daftar.removeAt(index);
+                                                      });
+                                                    },
+                                              icon: const Icon(
+                                                Icons.delete_outline,
+                                                color: Colors.red,
+                                                size: 19,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        TextField(
+                                          controller: daftar[index]['isi'],
+                                          maxLines: 5,
+                                          decoration: const InputDecoration(
+                                            hintText: 'Isi halaman cerita',
+                                            border: OutlineInputBorder(),
+                                            alignLabelWithHint: true,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 8),
+                                        TextField(
+                                          controller: daftar[index]
+                                              ['ilustrasi'],
+                                          decoration: const InputDecoration(
+                                            hintText:
+                                                'URL ilustrasi (opsional)',
+                                            border: OutlineInputBorder(),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 6),
+                                        OutlinedButton.icon(
+                                          onPressed: menyimpan
+                                              ? null
+                                              : () => pilihGambar(index),
+                                          icon: const Icon(
+                                            Icons.image_outlined,
+                                            size: 16,
+                                          ),
+                                          label: const Text(
+                                            'Unggah Ilustrasi Halaman Ini',
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                },
+                              ),
+                      ),
+                    ],
+                  ),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed:
+                        menyimpan ? null : () => Navigator.pop(dialogContext),
+                    child: const Text('Batal'),
+                  ),
+                  ElevatedButton.icon(
+                    onPressed: menyimpan || daftar.isEmpty
+                        ? null
+                        : () async {
+                            final dataSimpan = <Map<String, dynamic>>[];
+
+                            for (int i = 0; i < daftar.length; i++) {
+                              final isiHalaman = daftar[i]['isi']!.text.trim();
+
+                              if (isiHalaman.isEmpty) {
+                                pesan(
+                                  'Isi halaman ${i + 1} masih kosong.',
+                                );
+                                return;
+                              }
+
+                              dataSimpan.add({
+                                'buku_id': widget.bukuId,
+                                'nomor_halaman': nomorTerakhir + i + 1,
+                                'isi_halaman': isiHalaman,
+                                'ilustrasi':
+                                    daftar[i]['ilustrasi']!.text.trim().isEmpty
+                                        ? null
+                                        : daftar[i]['ilustrasi']!.text.trim(),
+                              });
+                            }
+
+                            atur(() => menyimpan = true);
+
+                            try {
+                              await supabase
+                                  .from('halaman_buku')
+                                  .insert(dataSimpan);
+
+                              if (!mounted) return;
+
+                              Navigator.pop(dialogContext);
+                              await muat();
+
+                              pesan(
+                                '${dataSimpan.length} halaman berhasil '
+                                'ditambahkan.',
+                              );
+                            } catch (e) {
+                              atur(() => menyimpan = false);
+                              pesan(
+                                'Gagal mengimpor halaman: '
+                                '${_pesanGalatDb(e)}',
+                              );
+                            }
+                          },
+                    icon: const Icon(Icons.save, size: 16),
+                    label: Text(
+                      menyimpan ? 'Menyimpan...' : 'Simpan Semua Halaman',
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: GayaAdmin.biru,
+                      foregroundColor: Colors.white,
+                    ),
+                  ),
+                ],
+              );
+            },
+          );
+        },
+      );
+    } finally {
+      for (final item in daftar) {
+        item['isi']!.dispose();
+        item['ilustrasi']!.dispose();
+      }
+    }
+  }
+
+  // ========================================================
+  // HAPUS HALAMAN
+  // ========================================================
+
   Future<void> hapus(Map<String, dynamic> item) async {
     final yakin = await showDialog<bool>(
       context: context,
@@ -1707,7 +2151,9 @@ class _DialogHalamanState extends State<_DialogHalaman> {
           ),
           ElevatedButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+            ),
             child: const Text('Hapus'),
           ),
         ],
@@ -1724,36 +2170,30 @@ class _DialogHalamanState extends State<_DialogHalaman> {
           .select('id');
 
       if (hasil.isEmpty) {
-        if (!mounted) return;
-
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Halaman gagal dihapus: kemungkinan policy DELETE pada tabel '
-              'halaman_buku belum dibuat di Supabase (RLS).',
-            ),
-          ),
+        pesan(
+          'Halaman gagal dihapus. Periksa policy DELETE tabel halaman_buku.',
         );
         return;
       }
 
       await muat();
+      pesan('Halaman berhasil dihapus.');
     } catch (e) {
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Gagal menghapus halaman: ${_pesanGalatDb(e)}'),
-        ),
-      );
+      pesan('Gagal menghapus halaman: ${_pesanGalatDb(e)}');
     }
   }
+
+  // ========================================================
+  // TAMPILAN DAFTAR HALAMAN
+  // ========================================================
 
   Widget _baris(Map<String, dynamic> item) {
     final nomor = item['nomor_halaman']?.toString() ?? '-';
     final isi = item['isi_halaman']?.toString() ?? '';
     final potongan = isi.length > 110 ? '${isi.substring(0, 110)}...' : isi;
-    final adaIlustrasi = (item['ilustrasi']?.toString() ?? '').isNotEmpty;
+
+    final gambar = item['ilustrasi']?.toString() ?? '';
+    final adaIlustrasi = gambar.isNotEmpty;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
@@ -1802,6 +2242,20 @@ class _DialogHalamanState extends State<_DialogHalaman> {
                     color: adaIlustrasi ? GayaAdmin.hijau : GayaAdmin.teksAbu,
                   ),
                 ),
+                if (adaIlustrasi && gambar.startsWith('http')) ...[
+                  const SizedBox(height: 6),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(6),
+                    child: Image.network(
+                      gambar,
+                      height: 55,
+                      width: 55,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) =>
+                          const Icon(Icons.broken_image, size: 25),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -1827,7 +2281,9 @@ class _DialogHalamanState extends State<_DialogHalaman> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+      ),
       title: Row(
         children: [
           Expanded(
@@ -1844,15 +2300,15 @@ class _DialogHalamanState extends State<_DialogHalaman> {
           ),
           IconButton(
             tooltip: 'Tambah halaman',
-            onPressed: () => form(),
+            onPressed: memuat || mengimpor ? null : () => form(),
             icon: const Icon(Icons.add_circle_outline),
             color: GayaAdmin.biru,
           ),
         ],
       ),
       content: SizedBox(
-        width: 500,
-        height: 380,
+        width: 520,
+        height: 430,
         child: memuat
             ? const Center(child: CircularProgressIndicator())
             : error != null
@@ -1871,32 +2327,77 @@ class _DialogHalamanState extends State<_DialogHalaman> {
                       ),
                     ],
                   )
-                : halaman.isEmpty
-                    ? const Center(
+                : Column(
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: mengimpor ? null : importDokumen,
+                              icon: mengimpor
+                                  ? const SizedBox(
+                                      width: 15,
+                                      height: 15,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Icon(
+                                      Icons.upload_file,
+                                      size: 17,
+                                    ),
+                              label: Text(
+                                mengimpor
+                                    ? 'Membaca Dokumen...'
+                                    : 'Import PDF / Word',
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          ElevatedButton.icon(
+                            onPressed: mengimpor ? null : () => form(),
+                            icon: const Icon(Icons.add, size: 16),
+                            label: const Text('Manual'),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: GayaAdmin.biru,
+                              foregroundColor: Colors.white,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Align(
+                        alignment: Alignment.centerLeft,
                         child: Text(
-                          'Belum ada halaman.\nTambahkan halaman agar anak '
-                          'bisa membaca cerita.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 11,
+                          '${halaman.length} halaman tersimpan',
+                          style: const TextStyle(
                             color: GayaAdmin.teksAbu,
+                            fontSize: 11,
                           ),
                         ),
-                      )
-                    : ListView(
-                        children: halaman.map(_baris).toList(),
                       ),
+                      const SizedBox(height: 8),
+                      Expanded(
+                        child: halaman.isEmpty
+                            ? const Center(
+                                child: Text(
+                                  'Belum ada halaman.\n'
+                                  'Import PDF/Word atau tambah halaman manual.',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: GayaAdmin.teksAbu,
+                                  ),
+                                ),
+                              )
+                            : ListView(
+                                children: halaman.map(_baris).toList(),
+                              ),
+                      ),
+                    ],
+                  ),
       ),
       actions: [
-        ElevatedButton.icon(
-          onPressed: () => form(),
-          icon: const Icon(Icons.add, size: 16),
-          label: const Text('Tambah Halaman'),
-          style: ElevatedButton.styleFrom(
-            backgroundColor: GayaAdmin.biru,
-            foregroundColor: Colors.white,
-          ),
-        ),
         TextButton(
           onPressed: () => Navigator.pop(context),
           child: const Text('Tutup'),
