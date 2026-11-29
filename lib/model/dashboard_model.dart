@@ -72,11 +72,13 @@ class AktivitasMembaca extends AktivitasDashboard {
   final String namaAnak;
   final String judulBuku;
   final bool selesai;
+  final String? gambarSampul;
 
   const AktivitasMembaca({
     required this.namaAnak,
     required this.judulBuku,
     required this.selesai,
+    this.gambarSampul,
     super.waktu,
   });
 
