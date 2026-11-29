@@ -1,18 +1,17 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_file_saver/flutter_file_saver.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../widgets/sampul_cerita.dart';
 import 'admin_shell.dart';
 
 // ==========================================================
 // HALAMAN LAPORAN & ANALITIK
-// Sumber data:
-// - buku(id, judul, kategori_id, status, tingkat_membaca)
-// - kategori(id, nama)
-// - kuis(id, buku_id, judul)
-// - pertanyaan(id, kuis_id, ...)
-// - riwayat_kuis(id, nilai, anak_id, kuis_id, waktu_selesai, percobaan_ke)
-// - anak(id, pengguna_id, nama_panggilan, usia)
-// - misi(id, judul, deskripsi, target, hadiah_poin)
 // ==========================================================
 
 class LaporanPage extends StatefulWidget {
@@ -37,6 +36,7 @@ class _LaporanPageState extends State<LaporanPage> {
   List<Map<String, dynamic>> _misi = [];
   List<Map<String, dynamic>> _aktivitas = [];
   List<double> _distribusiHarian = List<double>.filled(7, 0);
+
   List<String> _labelHari = const [
     'Sen',
     'Sel',
@@ -58,7 +58,9 @@ class _LaporanPageState extends State<LaporanPage> {
   // --------------------------------------------------------
 
   String teks(dynamic nilai, [String nilaiAwal = '-']) {
-    if (nilai == null || nilai.toString().trim().isEmpty) return nilaiAwal;
+    if (nilai == null || nilai.toString().trim().isEmpty) {
+      return nilaiAwal;
+    }
     return nilai.toString();
   }
 
@@ -95,15 +97,13 @@ class _LaporanPageState extends State<LaporanPage> {
     });
 
     try {
-      final hasilBuku = await supabase
-          .from('buku')
-          .select('id, judul, kategori_id, status, tingkat_membaca');
+      final hasilBuku = await supabase.from('buku').select(
+            'id, judul, kategori_id, status, tingkat_membaca, gambar_sampul',
+          );
 
       final hasilKategori = await supabase.from('kategori').select('id, nama');
-
       final hasilKuis =
           await supabase.from('kuis').select('id, buku_id, judul');
-
       final hasilAnak = await supabase.from('anak').select('id');
 
       final hasilMisi = await supabase
@@ -144,10 +144,9 @@ class _LaporanPageState extends State<LaporanPage> {
       }
 
       final riwayat = List<Map<String, dynamic>>.from(hasilRiwayat);
-
-      // Kelompokkan riwayat kuis per buku.
       final perBuku = <String, List<Map<String, dynamic>>>{};
       final anakAktif = <String>{};
+
       var totalNilai = 0.0;
       var nilaiTertinggi = 0.0;
       var nilaiTerendah = 0.0;
@@ -157,15 +156,20 @@ class _LaporanPageState extends State<LaporanPage> {
         final nilai = desimal(baris['nilai']);
 
         totalNilai += nilai;
-        if (i == 0 || nilai > nilaiTertinggi) nilaiTertinggi = nilai;
-        if (i == 0 || nilai < nilaiTerendah) nilaiTerendah = nilai;
+
+        if (i == 0 || nilai > nilaiTertinggi) {
+          nilaiTertinggi = nilai;
+        }
+
+        if (i == 0 || nilai < nilaiTerendah) {
+          nilaiTerendah = nilai;
+        }
 
         if (baris['anak_id'] != null) {
           anakAktif.add(baris['anak_id'].toString());
         }
 
         final idBuku = petaKuis[baris['kuis_id']?.toString()] ?? '';
-
         if (idBuku.isEmpty) continue;
 
         perBuku.putIfAbsent(idBuku, () => []).add(baris);
@@ -178,7 +182,6 @@ class _LaporanPageState extends State<LaporanPage> {
           .where((item) => item['status']?.toString() == 'diterbitkan')
           .length;
 
-      // Cerita terpopuler berdasarkan jumlah riwayat kuis per buku.
       final daftarPopuler = perBuku.entries.map((entri) {
         final buku = petaBuku[entri.key] ?? <String, dynamic>{};
         final idKategori = buku['kategori_id']?.toString() ?? '';
@@ -187,13 +190,12 @@ class _LaporanPageState extends State<LaporanPage> {
           'judul': teks(buku['judul'], 'Tanpa Judul'),
           'kategori': petaKategori[idKategori] ?? 'Tanpa Kategori',
           'level': teks(buku['tingkat_membaca'], 'Belum diatur'),
+          'sampul': teks(buku['gambar_sampul'], ''),
           'dibaca': entri.value.length,
           'persen': 0.0,
         };
       }).toList()
-        ..sort(
-          (a, b) => (b['dibaca'] as int).compareTo(a['dibaca'] as int),
-        );
+        ..sort((a, b) => (b['dibaca'] as int).compareTo(a['dibaca'] as int));
 
       final puncak =
           daftarPopuler.isEmpty ? 1 : daftarPopuler.first['dibaca'] as int;
@@ -202,17 +204,20 @@ class _LaporanPageState extends State<LaporanPage> {
         item['persen'] = (item['dibaca'] as int) / puncak;
       }
 
-      // Rata-rata skor kuis per buku.
       final daftarSkor = perBuku.entries.map((entri) {
         final buku = petaBuku[entri.key] ?? <String, dynamic>{};
         final idKategori = buku['kategori_id']?.toString() ?? '';
+
         final nilai =
             entri.value.map((baris) => desimal(baris['nilai'])).toList();
+
         final rata =
             nilai.isEmpty ? 0.0 : nilai.reduce((a, b) => a + b) / nilai.length;
+
         final lulus = nilai.isEmpty
             ? 0.0
             : nilai.where((n) => n >= 75).length / nilai.length * 100;
+
         final jumlahAnak = entri.value
             .map((baris) => baris['anak_id']?.toString())
             .whereType<String>()
@@ -222,17 +227,16 @@ class _LaporanPageState extends State<LaporanPage> {
         return <String, dynamic>{
           'judul': teks(buku['judul'], 'Tanpa Judul'),
           'kategori': petaKategori[idKategori] ?? 'Tanpa Kategori',
+          'sampul': teks(buku['gambar_sampul'], ''),
           'skor': rata.round(),
           'lulus': lulus.round(),
           'siswa': jumlahAnak,
         };
       }).toList()
-        ..sort(
-          (a, b) => (b['skor'] as int).compareTo(a['skor'] as int),
-        );
+        ..sort((a, b) => (b['skor'] as int).compareTo(a['skor'] as int));
 
-      // Distribusi aktivitas 7 hari terakhir.
       final hitungHarian = List<int>.filled(7, 0);
+
       final sekarang = DateTime.now();
       final hariIni = DateTime(sekarang.year, sekarang.month, sekarang.day);
 
@@ -240,13 +244,13 @@ class _LaporanPageState extends State<LaporanPage> {
         final waktu = DateTime.tryParse(
           baris['waktu_selesai']?.toString() ?? '',
         );
+
         if (waktu == null) continue;
 
         final tanggal = DateTime(waktu.year, waktu.month, waktu.day);
         final selisih = hariIni.difference(tanggal).inDays;
 
         if (selisih < 0 || selisih > 6) continue;
-
         hitungHarian[6 - selisih] += 1;
       }
 
@@ -255,6 +259,7 @@ class _LaporanPageState extends State<LaporanPage> {
 
       final labelHari = List<String>.generate(7, (i) {
         final tanggal = hariIni.subtract(Duration(days: 6 - i));
+
         return const [
           'Sen',
           'Sel',
@@ -341,14 +346,15 @@ class _LaporanPageState extends State<LaporanPage> {
         _distribusiHarian = tertinggiHarian == 0
             ? List<double>.filled(7, 0)
             : hitungHarian.map((jumlah) => jumlah / tertinggiHarian).toList();
+
         _labelHari = labelHari;
 
         _misi = hasilMisi.map<Map<String, dynamic>>((item) {
           return {
             'judul': teks(item['judul'], 'Misi'),
             'persen': 0.0,
-            'catatan': 'Target ${angka(item['target'])} • '
-                '${angka(item['hadiah_poin'])} poin',
+            'catatan':
+                'Target ${angka(item['target'])} • ${angka(item['hadiah_poin'])} poin',
           };
         }).toList();
 
@@ -377,30 +383,30 @@ class _LaporanPageState extends State<LaporanPage> {
           final lebar = ukuran.maxWidth;
 
           return SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(22, 12, 22, 24),
+            padding: const EdgeInsets.fromLTRB(28, 20, 28, 32),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const RemahAdmin(['Dashboard', 'Laporan']),
                 _judulHalaman(),
-                const SizedBox(height: 14),
+                const SizedBox(height: 22),
                 if (sedangMemuat)
                   const Padding(
-                    padding: EdgeInsets.only(bottom: 12),
-                    child: LinearProgressIndicator(minHeight: 3),
+                    padding: EdgeInsets.only(bottom: 16),
+                    child: LinearProgressIndicator(minHeight: 4),
                   ),
                 if (pesanError != null) ...[
                   _kartuError(),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 18),
                 ],
                 _barisStatistik(lebar),
-                const SizedBox(height: 14),
+                const SizedBox(height: 22),
                 if (lebar > 1050)
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Expanded(flex: 5, child: _kartuCeritaPopuler()),
-                      const SizedBox(width: 12),
+                      const SizedBox(width: 18),
                       Expanded(flex: 5, child: _kartuSkorKuis()),
                     ],
                   )
@@ -408,17 +414,17 @@ class _LaporanPageState extends State<LaporanPage> {
                   Column(
                     children: [
                       _kartuCeritaPopuler(),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 18),
                       _kartuSkorKuis(),
                     ],
                   ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 18),
                 if (lebar > 1050)
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Expanded(flex: 5, child: _kartuAktivitas()),
-                      const SizedBox(width: 12),
+                      const SizedBox(width: 18),
                       Expanded(flex: 5, child: _kartuMisi()),
                     ],
                   )
@@ -426,7 +432,7 @@ class _LaporanPageState extends State<LaporanPage> {
                   Column(
                     children: [
                       _kartuAktivitas(),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 18),
                       _kartuMisi(),
                     ],
                   ),
@@ -446,30 +452,30 @@ class _LaporanPageState extends State<LaporanPage> {
     return LayoutBuilder(
       builder: (context, ukuran) {
         final kontrol = Wrap(
-          spacing: 8,
-          runSpacing: 8,
+          spacing: 10,
+          runSpacing: 10,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             Container(
-              height: 32,
-              padding: const EdgeInsets.symmetric(horizontal: 10),
+              height: 42,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
               decoration: BoxDecoration(
                 color: Colors.white,
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: GayaAdmin.garis),
               ),
               child: DropdownButtonHideUnderline(
                 child: DropdownButton<String>(
                   value: periode,
                   isDense: true,
-                  borderRadius: BorderRadius.circular(9),
+                  borderRadius: BorderRadius.circular(10),
                   icon: const Icon(
                     Icons.expand_more,
-                    size: 15,
+                    size: 20,
                     color: GayaAdmin.teksAbu,
                   ),
                   style: const TextStyle(
-                    fontSize: 10,
+                    fontSize: 13,
                     fontWeight: FontWeight.w600,
                     color: GayaAdmin.teks,
                   ),
@@ -499,14 +505,12 @@ class _LaporanPageState extends State<LaporanPage> {
               teks: 'Unduh CSV / PDF',
               ikon: Icons.download_outlined,
               utama: false,
-              onPressed: () => _pesan('Unduhan laporan belum dihubungkan.'),
+              onPressed: () => _bukaEkspor(khusus: false),
             ),
             TombolAdmin(
               teks: 'Buat Laporan Khusus',
               ikon: Icons.add_chart,
-              onPressed: () => _pesan(
-                'Pembuatan laporan khusus belum dihubungkan.',
-              ),
+              onPressed: () => _bukaEkspor(khusus: true),
             ),
           ],
         );
@@ -517,24 +521,24 @@ class _LaporanPageState extends State<LaporanPage> {
             Row(
               children: [
                 Container(
-                  width: 34,
-                  height: 34,
+                  width: 46,
+                  height: 46,
                   decoration: BoxDecoration(
                     color: GayaAdmin.biruMuda,
-                    borderRadius: BorderRadius.circular(9),
+                    borderRadius: BorderRadius.circular(11),
                   ),
                   child: const Icon(
                     Icons.insert_chart_outlined,
-                    size: 19,
+                    size: 26,
                     color: GayaAdmin.biruTua,
                   ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 14),
                 const Flexible(
                   child: Text(
                     'Laporan & Analitik',
                     style: TextStyle(
-                      fontSize: 22,
+                      fontSize: 29,
                       fontWeight: FontWeight.bold,
                       color: GayaAdmin.biruTua,
                     ),
@@ -542,25 +546,25 @@ class _LaporanPageState extends State<LaporanPage> {
                 ),
               ],
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 9),
             const Text(
               'Ringkasan hasil kuis anak, buku paling sering dikerjakan, '
               'keaktifan pengguna, dan daftar misi gamifikasi.',
               style: TextStyle(
-                fontSize: 11.5,
+                fontSize: 14,
                 color: GayaAdmin.teksAbu,
-                height: 1.45,
+                height: 1.5,
               ),
             ),
           ],
         );
 
-        if (ukuran.maxWidth > 820) {
+        if (ukuran.maxWidth > 900) {
           return Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(child: judul),
-              const SizedBox(width: 12),
+              const SizedBox(width: 18),
               kontrol,
             ],
           );
@@ -570,7 +574,7 @@ class _LaporanPageState extends State<LaporanPage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             judul,
-            const SizedBox(height: 10),
+            const SizedBox(height: 16),
             kontrol,
           ],
         );
@@ -583,102 +587,134 @@ class _LaporanPageState extends State<LaporanPage> {
   // --------------------------------------------------------
 
   Widget _barisStatistik(double lebar) {
-    final kolom = lebar > 1050
-        ? 4
-        : lebar > 560
-            ? 2
-            : 1;
-    final celah = 12.0;
-    final lebarKartu = (lebar - celah * (kolom - 1)) / kolom;
+    return LayoutBuilder(
+      builder: (context, batas) {
+        final lebarTersedia = batas.maxWidth;
 
-    return Wrap(
-      spacing: celah,
-      runSpacing: celah,
-      children: [
-        for (final item in _ringkasan)
-          SizedBox(
-            width: lebarKartu,
-            child: Container(
-              padding: const EdgeInsets.all(13),
-              decoration: BoxDecoration(
-                color: item['warna'] as Color,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: GayaAdmin.garis),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+        final kolom = lebarTersedia > 1100
+            ? 4
+            : lebarTersedia > 600
+                ? 2
+                : 1;
+
+        const celah = 18.0;
+        final baris = <Widget>[];
+
+        for (var i = 0; i < _ringkasan.length; i += kolom) {
+          final akhir =
+              i + kolom > _ringkasan.length ? _ringkasan.length : i + kolom;
+
+          final potong = _ringkasan.sublist(i, akhir);
+
+          baris.add(
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          item['judul'] as String,
-                          style: const TextStyle(
-                            fontSize: 8.5,
-                            fontWeight: FontWeight.bold,
-                            color: GayaAdmin.teksAbu,
-                            letterSpacing: 0.4,
-                            height: 1.3,
-                          ),
-                        ),
-                      ),
-                      Icon(
-                        item['ikon'] as IconData,
-                        size: 17,
-                        color: GayaAdmin.biruTua,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text(
-                        item['nilai'] as String,
-                        style: const TextStyle(
-                          fontSize: 21,
-                          fontWeight: FontWeight.bold,
-                          color: GayaAdmin.biruTua,
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 3),
-                        child: Text(
-                          item['satuan'] as String,
-                          style: const TextStyle(
-                            fontSize: 9,
-                            color: GayaAdmin.teksAbu,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 7),
-                  Text(
-                    item['catatan'] as String,
-                    style: const TextStyle(
-                      fontSize: 8.5,
-                      height: 1.3,
-                      color: GayaAdmin.teksAbu,
+                  for (var j = 0; j < kolom; j++) ...[
+                    if (j > 0) const SizedBox(width: celah),
+                    Expanded(
+                      child: j >= potong.length
+                          ? const SizedBox.shrink()
+                          : Container(
+                              padding: const EdgeInsets.all(21),
+                              decoration: BoxDecoration(
+                                color: potong[j]['warna'] as Color,
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(color: GayaAdmin.garis),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          potong[j]['judul'] as String,
+                                          style: const TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.bold,
+                                            color: GayaAdmin.teksAbu,
+                                            letterSpacing: 0.5,
+                                            height: 1.4,
+                                          ),
+                                        ),
+                                      ),
+                                      Icon(
+                                        potong[j]['ikon'] as IconData,
+                                        size: 25,
+                                        color: GayaAdmin.biruTua,
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 12),
+                                  Row(
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    children: [
+                                      Text(
+                                        potong[j]['nilai'] as String,
+                                        style: const TextStyle(
+                                          fontSize: 34,
+                                          fontWeight: FontWeight.bold,
+                                          color: GayaAdmin.biruTua,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Padding(
+                                        padding:
+                                            const EdgeInsets.only(bottom: 6),
+                                        child: Text(
+                                          potong[j]['satuan'] as String,
+                                          style: const TextStyle(
+                                            fontSize: 12,
+                                            color: GayaAdmin.teksAbu,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const Spacer(),
+                                  const SizedBox(height: 12),
+                                  Text(
+                                    potong[j]['catatan'] as String,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      height: 1.4,
+                                      color: GayaAdmin.teksAbu,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),
-          ),
-      ],
+          );
+
+          if (akhir < _ringkasan.length) {
+            baris.add(const SizedBox(height: celah));
+          }
+        }
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: baris,
+        );
+      },
     );
   }
 
   // --------------------------------------------------------
-  // CERITA TERPOPULER
+  // KARTU
   // --------------------------------------------------------
 
   Widget _kartuCeritaPopuler() {
     return KartuAdmin(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(22),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -688,23 +724,21 @@ class _LaporanPageState extends State<LaporanPage> {
             subjudul: 'Buku yang paling sering dikerjakan kuisnya',
             kanan: ChipAdmin(periode, kecil: true),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 20),
           if (_ceritaPopuler.isEmpty)
-            _teksKosong(
-              'Belum ada riwayat kuis pada periode ini.',
-            )
+            _teksKosong('Belum ada riwayat kuis pada periode ini.')
           else
             for (var i = 0; i < _ceritaPopuler.length; i++)
               Padding(
-                padding: const EdgeInsets.only(bottom: 11),
+                padding: const EdgeInsets.only(bottom: 18),
                 child: _barisCerita(_ceritaPopuler[i], i + 1),
               ),
           const Divider(height: 1, color: GayaAdmin.garis),
-          const SizedBox(height: 8),
+          const SizedBox(height: 12),
           Text(
             'Menampilkan ${_ceritaPopuler.length} buku teratas',
             style: const TextStyle(
-              fontSize: 9.5,
+              fontSize: 12,
               fontWeight: FontWeight.bold,
               color: GayaAdmin.biru,
             ),
@@ -718,38 +752,34 @@ class _LaporanPageState extends State<LaporanPage> {
     return Row(
       children: [
         Container(
-          width: 18,
-          height: 18,
+          width: 30,
+          height: 30,
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: peringkat == 1 ? GayaAdmin.krem : const Color(0xFFF1F5F9),
-            borderRadius: BorderRadius.circular(5),
+            borderRadius: BorderRadius.circular(8),
           ),
           child: Text(
             '$peringkat',
             style: TextStyle(
-              fontSize: 9,
+              fontSize: 13,
               fontWeight: FontWeight.bold,
               color:
                   peringkat == 1 ? const Color(0xFFC0781A) : GayaAdmin.teksAbu,
             ),
           ),
         ),
-        const SizedBox(width: 8),
-        Container(
-          width: 26,
-          height: 26,
-          decoration: BoxDecoration(
-            color: GayaAdmin.biruMuda,
-            borderRadius: BorderRadius.circular(7),
-          ),
-          child: const Icon(
-            Icons.menu_book,
-            size: 14,
-            color: GayaAdmin.biruTua,
-          ),
+        const SizedBox(width: 12),
+        SampulCerita(
+          sumber: teks(item['sampul'], ''),
+          lebar: 48,
+          tinggi: 48,
+          radius: BorderRadius.circular(9),
+          warnaIkon: GayaAdmin.biruTua,
+          warnaLatar: GayaAdmin.biruMuda,
+          ikon: Icons.menu_book,
         ),
-        const SizedBox(width: 8),
+        const SizedBox(width: 12),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -759,25 +789,25 @@ class _LaporanPageState extends State<LaporanPage> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
-                  fontSize: 10.5,
+                  fontSize: 14,
                   fontWeight: FontWeight.bold,
                   color: GayaAdmin.biruTua,
                 ),
               ),
-              const SizedBox(height: 1),
+              const SizedBox(height: 4),
               Text(
                 '${item['kategori']} • ${item['level']}',
                 style: const TextStyle(
-                  fontSize: 8,
+                  fontSize: 11,
                   color: GayaAdmin.teksAbu,
                 ),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: 8),
               ClipRRect(
-                borderRadius: BorderRadius.circular(4),
+                borderRadius: BorderRadius.circular(5),
                 child: LinearProgressIndicator(
                   value: (item['persen'] as double).clamp(0.0, 1.0),
-                  minHeight: 3.5,
+                  minHeight: 6,
                   backgroundColor: const Color(0xFFEDF2F8),
                   valueColor: AlwaysStoppedAnimation<Color>(
                     peringkat == 1 ? const Color(0xFFC0781A) : GayaAdmin.biru,
@@ -787,14 +817,14 @@ class _LaporanPageState extends State<LaporanPage> {
             ],
           ),
         ),
-        const SizedBox(width: 8),
+        const SizedBox(width: 12),
         Column(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             Text(
               '${item['dibaca']}',
               style: const TextStyle(
-                fontSize: 10,
+                fontSize: 15,
                 fontWeight: FontWeight.bold,
                 color: GayaAdmin.biruTua,
               ),
@@ -802,7 +832,7 @@ class _LaporanPageState extends State<LaporanPage> {
             const Text(
               'dikerjakan',
               style: TextStyle(
-                fontSize: 7.5,
+                fontSize: 10,
                 color: GayaAdmin.teksAbu,
               ),
             ),
@@ -812,15 +842,13 @@ class _LaporanPageState extends State<LaporanPage> {
     );
   }
 
-  // --------------------------------------------------------
-  // SKOR KUIS
-  // --------------------------------------------------------
-
   Widget _kartuSkorKuis() {
     final daftar = List<Map<String, dynamic>>.from(_skorKuis)
-      ..sort((a, b) => urutTertinggi
-          ? (b['skor'] as int).compareTo(a['skor'] as int)
-          : (a['skor'] as int).compareTo(b['skor'] as int));
+      ..sort(
+        (a, b) => urutTertinggi
+            ? (b['skor'] as int).compareTo(a['skor'] as int)
+            : (a['skor'] as int).compareTo(b['skor'] as int),
+      );
 
     final skorTerendah = _skorKuis.isEmpty
         ? null
@@ -829,7 +857,7 @@ class _LaporanPageState extends State<LaporanPage> {
             .reduce((a, b) => a < b ? a : b);
 
     return KartuAdmin(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(22),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -838,10 +866,10 @@ class _LaporanPageState extends State<LaporanPage> {
             judul: 'Rata-rata Skor Kuis per Buku',
             subjudul: 'Tingkat pemahaman anak berdasarkan hasil kuis',
             kanan: Container(
-              padding: const EdgeInsets.all(2),
+              padding: const EdgeInsets.all(3),
               decoration: BoxDecoration(
                 color: const Color(0xFFF1F5F9),
-                borderRadius: BorderRadius.circular(7),
+                borderRadius: BorderRadius.circular(8),
               ),
               child: Row(
                 children: [
@@ -855,40 +883,36 @@ class _LaporanPageState extends State<LaporanPage> {
               ),
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 20),
           if (daftar.isEmpty)
             _teksKosong('Belum ada nilai kuis yang tercatat.')
           else
             for (final item in daftar)
               Padding(
-                padding: const EdgeInsets.only(bottom: 9),
+                padding: const EdgeInsets.only(bottom: 16),
                 child: _barisSkor(item, item['skor'] == skorTerendah),
               ),
-          const SizedBox(height: 2),
+          const SizedBox(height: 4),
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.all(9),
+            padding: const EdgeInsets.all(13),
             decoration: BoxDecoration(
               color: const Color(0xFFF8FAFC),
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(10),
               border: Border.all(color: GayaAdmin.garis),
             ),
             child: const Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(
-                  Icons.info_outline,
-                  size: 13,
-                  color: GayaAdmin.teksAbu,
-                ),
-                SizedBox(width: 6),
+                Icon(Icons.info_outline, size: 18, color: GayaAdmin.teksAbu),
+                SizedBox(width: 9),
                 Expanded(
                   child: Text(
                     'Skor di atas 75 menandakan naskah mudah dipahami anak '
                     'sesuai jenjang usia.',
                     style: TextStyle(
-                      fontSize: 8.5,
-                      height: 1.4,
+                      fontSize: 11,
+                      height: 1.5,
                       color: GayaAdmin.teksAbu,
                     ),
                   ),
@@ -903,13 +927,13 @@ class _LaporanPageState extends State<LaporanPage> {
 
   Widget _tombolUrut(String teks, bool aktif, VoidCallback onTap) {
     return InkWell(
-      borderRadius: BorderRadius.circular(5),
+      borderRadius: BorderRadius.circular(6),
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
         decoration: BoxDecoration(
           color: aktif ? Colors.white : Colors.transparent,
-          borderRadius: BorderRadius.circular(5),
+          borderRadius: BorderRadius.circular(6),
           border: Border.all(
             color: aktif ? GayaAdmin.garis : Colors.transparent,
           ),
@@ -917,7 +941,7 @@ class _LaporanPageState extends State<LaporanPage> {
         child: Text(
           teks,
           style: TextStyle(
-            fontSize: 8.5,
+            fontSize: 11,
             fontWeight: FontWeight.bold,
             color: aktif ? GayaAdmin.biruTua : GayaAdmin.teksAbu,
           ),
@@ -936,14 +960,14 @@ class _LaporanPageState extends State<LaporanPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Wrap(
-                spacing: 5,
-                runSpacing: 2,
+                spacing: 7,
+                runSpacing: 4,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Text(
                     item['judul'] as String,
                     style: const TextStyle(
-                      fontSize: 10,
+                      fontSize: 13,
                       fontWeight: FontWeight.bold,
                       color: GayaAdmin.biruTua,
                     ),
@@ -957,20 +981,20 @@ class _LaporanPageState extends State<LaporanPage> {
                     ),
                 ],
               ),
-              const SizedBox(height: 2),
+              const SizedBox(height: 5),
               Text(
                 'Kelulusan ${item['lulus']}%',
                 style: const TextStyle(
-                  fontSize: 8,
+                  fontSize: 11,
                   color: GayaAdmin.teksAbu,
                 ),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: 7),
               ClipRRect(
-                borderRadius: BorderRadius.circular(4),
+                borderRadius: BorderRadius.circular(5),
                 child: LinearProgressIndicator(
                   value: skor / 100,
-                  minHeight: 3.5,
+                  minHeight: 6,
                   backgroundColor: const Color(0xFFEDF2F8),
                   valueColor: AlwaysStoppedAnimation<Color>(
                     skor >= 85
@@ -984,23 +1008,23 @@ class _LaporanPageState extends State<LaporanPage> {
             ],
           ),
         ),
-        const SizedBox(width: 8),
+        const SizedBox(width: 12),
         Column(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             Text(
               '$skor / 100',
               style: const TextStyle(
-                fontSize: 10,
+                fontSize: 14,
                 fontWeight: FontWeight.bold,
                 color: GayaAdmin.biruTua,
               ),
             ),
-            const SizedBox(height: 1),
+            const SizedBox(height: 3),
             Text(
               '${item['siswa']} anak',
               style: const TextStyle(
-                fontSize: 7.5,
+                fontSize: 10,
                 color: GayaAdmin.teksAbu,
               ),
             ),
@@ -1016,7 +1040,7 @@ class _LaporanPageState extends State<LaporanPage> {
 
   Widget _kartuAktivitas() {
     return KartuAdmin(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(22),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1026,19 +1050,19 @@ class _LaporanPageState extends State<LaporanPage> {
             subjudul: 'Ringkasan metrik keterlibatan anak pada periode ini',
             kanan: ChipAdmin(periode, kecil: true),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 20),
           Wrap(
-            spacing: 8,
-            runSpacing: 8,
+            spacing: 12,
+            runSpacing: 12,
             children: [
               for (final item in _aktivitas)
                 SizedBox(
-                  width: 132,
+                  width: 155,
                   child: Container(
-                    padding: const EdgeInsets.all(9),
+                    padding: const EdgeInsets.all(15),
                     decoration: BoxDecoration(
                       color: const Color(0xFFF8FAFC),
-                      borderRadius: BorderRadius.circular(9),
+                      borderRadius: BorderRadius.circular(11),
                       border: Border.all(color: GayaAdmin.garis),
                     ),
                     child: Column(
@@ -1047,16 +1071,16 @@ class _LaporanPageState extends State<LaporanPage> {
                         Text(
                           item['judul'] as String,
                           style: const TextStyle(
-                            fontSize: 8,
+                            fontSize: 11,
                             fontWeight: FontWeight.bold,
                             color: GayaAdmin.teksAbu,
                           ),
                         ),
-                        const SizedBox(height: 3),
+                        const SizedBox(height: 7),
                         Text(
                           item['nilai'] as String,
                           style: const TextStyle(
-                            fontSize: 13,
+                            fontSize: 21,
                             fontWeight: FontWeight.bold,
                             color: GayaAdmin.biruTua,
                           ),
@@ -1064,7 +1088,7 @@ class _LaporanPageState extends State<LaporanPage> {
                         Text(
                           item['satuan'] as String,
                           style: const TextStyle(
-                            fontSize: 7.5,
+                            fontSize: 10,
                             color: GayaAdmin.teksAbu,
                           ),
                         ),
@@ -1074,56 +1098,56 @@ class _LaporanPageState extends State<LaporanPage> {
                 ),
             ],
           ),
-          const SizedBox(height: 14),
-          Row(
+          const SizedBox(height: 22),
+          const Row(
             children: [
-              const Text(
+              Text(
                 'Distribusi Aktivitas Harian',
                 style: TextStyle(
-                  fontSize: 10,
+                  fontSize: 14,
                   fontWeight: FontWeight.bold,
                   color: GayaAdmin.biruTua,
                 ),
               ),
-              const Spacer(),
-              const Text(
+              Spacer(),
+              Text(
                 '7 hari terakhir',
                 style: TextStyle(
-                  fontSize: 8,
+                  fontSize: 11,
                   color: GayaAdmin.teksAbu,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 12),
           SizedBox(
-            height: 78,
+            height: 130,
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 for (var i = 0; i < _distribusiHarian.length; i++)
                   Expanded(
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.end,
                         children: [
                           Container(
-                            height: 58 * _distribusiHarian[i],
+                            height: 95 * _distribusiHarian[i],
                             decoration: BoxDecoration(
                               color: _distribusiHarian[i] >= 0.9
                                   ? GayaAdmin.biruTua
                                   : _distribusiHarian[i] >= 0.7
                                       ? GayaAdmin.biru
                                       : const Color(0xFFBEDCF0),
-                              borderRadius: BorderRadius.circular(4),
+                              borderRadius: BorderRadius.circular(6),
                             ),
                           ),
-                          const SizedBox(height: 4),
+                          const SizedBox(height: 7),
                           Text(
                             _labelHari[i],
                             style: const TextStyle(
-                              fontSize: 7.5,
+                              fontSize: 11,
                               color: GayaAdmin.teksAbu,
                             ),
                           ),
@@ -1145,28 +1169,28 @@ class _LaporanPageState extends State<LaporanPage> {
 
   Widget _kartuMisi() {
     return KartuAdmin(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(22),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          JudulBagian(
+          const JudulBagian(
             ikon: Icons.emoji_events_outlined,
             judul: 'Daftar Misi',
             subjudul: 'Misi gamifikasi yang tersedia di database',
-            kanan: const ChipAdmin(
+            kanan: ChipAdmin(
               'Gamifikasi',
               kecil: true,
               warna: GayaAdmin.krem,
               teksWarna: GayaAdmin.oranye,
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 20),
           if (_misi.isEmpty)
             _teksKosong('Belum ada misi pada tabel misi.')
           else
             for (final item in _misi)
               Padding(
-                padding: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.only(bottom: 18),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -1176,28 +1200,28 @@ class _LaporanPageState extends State<LaporanPage> {
                           child: Text(
                             item['judul'] as String,
                             style: const TextStyle(
-                              fontSize: 9.5,
+                              fontSize: 13,
                               fontWeight: FontWeight.w600,
                               color: GayaAdmin.teks,
                             ),
                           ),
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 10),
                         Text(
                           item['catatan'] as String,
                           style: const TextStyle(
-                            fontSize: 8,
+                            fontSize: 11,
                             color: GayaAdmin.teksAbu,
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 5),
+                    const SizedBox(height: 8),
                     ClipRRect(
-                      borderRadius: BorderRadius.circular(4),
+                      borderRadius: BorderRadius.circular(5),
                       child: LinearProgressIndicator(
                         value: item['persen'] as double,
-                        minHeight: 5,
+                        minHeight: 7,
                         backgroundColor: const Color(0xFFEDF2F8),
                         valueColor: const AlwaysStoppedAnimation<Color>(
                           GayaAdmin.biru,
@@ -1207,30 +1231,30 @@ class _LaporanPageState extends State<LaporanPage> {
                   ],
                 ),
               ),
-          const SizedBox(height: 2),
+          const SizedBox(height: 4),
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.all(10),
+            padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
               color: GayaAdmin.biruMuda,
-              borderRadius: BorderRadius.circular(9),
+              borderRadius: BorderRadius.circular(11),
             ),
             child: const Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Icon(
                   Icons.lightbulb_outline,
-                  size: 14,
+                  size: 19,
                   color: GayaAdmin.biruTua,
                 ),
-                SizedBox(width: 7),
+                SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     'Progres penyelesaian misi belum bisa dihitung karena '
                     'database belum memiliki tabel riwayat penyelesaian misi.',
                     style: TextStyle(
-                      fontSize: 8.5,
-                      height: 1.45,
+                      fontSize: 11,
+                      height: 1.5,
                       color: GayaAdmin.biruTua,
                     ),
                   ),
@@ -1249,13 +1273,13 @@ class _LaporanPageState extends State<LaporanPage> {
 
   Widget _teksKosong(String pesan) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 18),
+      padding: const EdgeInsets.symmetric(vertical: 25),
       child: Center(
         child: Text(
           pesan,
           textAlign: TextAlign.center,
           style: const TextStyle(
-            fontSize: 10,
+            fontSize: 13,
             color: GayaAdmin.teksAbu,
           ),
         ),
@@ -1266,27 +1290,27 @@ class _LaporanPageState extends State<LaporanPage> {
   Widget _kartuError() {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: GayaAdmin.merahMuda,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(12),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Icon(
             Icons.error_outline,
-            size: 16,
+            size: 22,
             color: GayaAdmin.merah,
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 12),
           Expanded(
             child: Text(
               'Gagal memuat laporan.\n$pesanError',
               style: const TextStyle(
-                fontSize: 10,
+                fontSize: 13,
                 color: GayaAdmin.merah,
-                height: 1.4,
+                height: 1.5,
               ),
             ),
           ),
@@ -1304,6 +1328,605 @@ class _LaporanPageState extends State<LaporanPage> {
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(teks)),
+    );
+  }
+
+  // --------------------------------------------------------
+  // EKSPOR LAPORAN
+  // --------------------------------------------------------
+
+  Future<void> _bukaEkspor({required bool khusus}) async {
+    final opsi = await showDialog<_OpsiEkspor>(
+      context: context,
+      builder: (context) => _DialogEkspor(
+        khusus: khusus,
+        periode: periode,
+        bagianTersedia: _susunBagian(),
+      ),
+    );
+
+    if (opsi == null || !mounted) return;
+
+    if (opsi.bagian.isEmpty) {
+      _pesan('Pilih minimal satu bagian laporan.');
+      return;
+    }
+
+    try {
+      final nama = opsi.namaFile.trim().isEmpty
+          ? 'laporan-pustakoo'
+          : opsi.namaFile.trim();
+
+      if (opsi.pdf) {
+        final isi = await _buatPdf(opsi);
+        await _simpanFail(isi, '$nama.pdf', 'application/pdf');
+      } else {
+        final isi = Uint8List.fromList(utf8.encode(_buatCsv(opsi)));
+        await _simpanFail(isi, '$nama.csv', 'text/csv;charset=utf-8');
+      }
+
+      if (!mounted) return;
+      _pesan('Laporan berhasil diunduh.');
+    } catch (e) {
+      if (!mounted) return;
+      _pesan('Gagal membuat laporan: $e');
+    }
+  }
+
+  List<_BagianLaporan> _susunBagian() {
+    final bagian = <_BagianLaporan>[];
+
+    if (_ringkasan.isNotEmpty) {
+      bagian.add(
+        _BagianLaporan(
+          id: 'ringkasan',
+          judul: 'Ringkasan',
+          baris: [
+            const ['Metrik', 'Nilai', 'Satuan', 'Catatan'],
+            for (final item in _ringkasan)
+              [
+                '${item['judul']}',
+                '${item['nilai']}',
+                '${item['satuan']}',
+                '${item['catatan']}',
+              ],
+          ],
+        ),
+      );
+    }
+
+    if (_ceritaPopuler.isNotEmpty) {
+      bagian.add(
+        _BagianLaporan(
+          id: 'cerita',
+          judul: 'Cerita Terpopuler',
+          baris: [
+            const [
+              'Peringkat',
+              'Judul Buku',
+              'Kategori',
+              'Level',
+              'Kuis Dikerjakan',
+            ],
+            for (var i = 0; i < _ceritaPopuler.length; i++)
+              [
+                '${i + 1}',
+                '${_ceritaPopuler[i]['judul']}',
+                '${_ceritaPopuler[i]['kategori']}',
+                '${_ceritaPopuler[i]['level']}',
+                '${_ceritaPopuler[i]['dibaca']}',
+              ],
+          ],
+        ),
+      );
+    }
+
+    if (_skorKuis.isNotEmpty) {
+      bagian.add(
+        _BagianLaporan(
+          id: 'skor',
+          judul: 'Rata-rata Skor Kuis per Buku',
+          baris: [
+            const [
+              'Judul Buku',
+              'Kategori',
+              'Rata-rata Skor',
+              'Kelulusan (%)',
+              'Jumlah Anak',
+            ],
+            for (final item in _skorKuis)
+              [
+                '${item['judul']}',
+                '${item['kategori']}',
+                '${item['skor']}',
+                '${item['lulus']}',
+                '${item['siswa']}',
+              ],
+          ],
+        ),
+      );
+    }
+
+    if (_aktivitas.isNotEmpty) {
+      bagian.add(
+        _BagianLaporan(
+          id: 'aktivitas',
+          judul: 'Aktivitas & Keterlibatan',
+          baris: [
+            const ['Metrik', 'Nilai', 'Satuan'],
+            for (final item in _aktivitas)
+              [
+                '${item['judul']}',
+                '${item['nilai']}',
+                '${item['satuan']}',
+              ],
+          ],
+        ),
+      );
+    }
+
+    bagian.add(
+      _BagianLaporan(
+        id: 'distribusi',
+        judul: 'Distribusi Aktivitas Harian',
+        baris: [
+          const ['Hari', 'Aktivitas Relatif (%)'],
+          for (var i = 0; i < _distribusiHarian.length; i++)
+            [_labelHari[i], '${(_distribusiHarian[i] * 100).round()}'],
+        ],
+      ),
+    );
+
+    if (_misi.isNotEmpty) {
+      bagian.add(
+        _BagianLaporan(
+          id: 'misi',
+          judul: 'Daftar Misi',
+          baris: [
+            const ['Misi', 'Keterangan'],
+            for (final item in _misi)
+              ['${item['judul']}', '${item['catatan']}'],
+          ],
+        ),
+      );
+    }
+
+    return bagian;
+  }
+
+  String _buatCsv(_OpsiEkspor opsi) {
+    final isi = StringBuffer('\uFEFF');
+
+    isi.writeln('"${_selCsv(opsi.judul)}"');
+    isi.writeln('"Periode","${_selCsv(periode)}"');
+    isi.writeln('"Dibuat","${_waktuTeks()}"');
+    isi.writeln();
+
+    for (final bagian in opsi.bagian) {
+      isi.writeln('"${_selCsv(bagian.judul)}"');
+
+      for (final baris in bagian.baris) {
+        isi.writeln(baris.map((sel) => '"${_selCsv(sel)}"').join(','));
+      }
+
+      isi.writeln();
+    }
+
+    return isi.toString();
+  }
+
+  String _selCsv(String teks) => teks.replaceAll('"', '""');
+
+  // --------------------------------------------------------
+  // PDF
+  // --------------------------------------------------------
+
+  Future<Uint8List> _buatPdf(_OpsiEkspor opsi) async {
+    final dokumen = pw.Document();
+
+    dokumen.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.fromLTRB(30, 30, 30, 34),
+        header: (konteks) => pw.Container(
+          alignment: pw.Alignment.centerRight,
+          margin: const pw.EdgeInsets.only(bottom: 10),
+          child: pw.Text(
+            'Pustakoo • Laporan & Analitik',
+            style: const pw.TextStyle(
+              fontSize: 8,
+              color: PdfColors.grey600,
+            ),
+          ),
+        ),
+        footer: (konteks) => pw.Container(
+          alignment: pw.Alignment.centerRight,
+          margin: const pw.EdgeInsets.only(top: 8),
+          child: pw.Text(
+            'Halaman ${konteks.pageNumber} dari ${konteks.pagesCount}',
+            style: const pw.TextStyle(
+              fontSize: 8,
+              color: PdfColors.grey600,
+            ),
+          ),
+        ),
+        build: (konteks) => [
+          pw.Text(
+            opsi.judul,
+            style: pw.TextStyle(
+              fontSize: 18,
+              fontWeight: pw.FontWeight.bold,
+              color: PdfColors.blueGrey900,
+            ),
+          ),
+          pw.SizedBox(height: 4),
+          pw.Text(
+            'Periode: $periode  •  Dibuat: ${_waktuTeks()}',
+            style: const pw.TextStyle(
+              fontSize: 9,
+              color: PdfColors.grey700,
+            ),
+          ),
+          pw.SizedBox(height: 14),
+          for (final bagian in opsi.bagian) ...[
+            pw.Text(
+              bagian.judul,
+              style: pw.TextStyle(
+                fontSize: 12,
+                fontWeight: pw.FontWeight.bold,
+                color: PdfColors.blueGrey800,
+              ),
+            ),
+            pw.SizedBox(height: 5),
+            if (bagian.baris.length <= 1)
+              pw.Text(
+                'Tidak ada data pada bagian ini.',
+                style: const pw.TextStyle(
+                  fontSize: 9,
+                  color: PdfColors.grey600,
+                ),
+              )
+            else
+              _tabelPdf(bagian.baris),
+            pw.SizedBox(height: 14),
+          ],
+        ],
+      ),
+    );
+
+    return dokumen.save();
+  }
+
+  pw.Widget _tabelPdf(List<List<String>> baris) {
+    final judulKolom = baris.first;
+    final isi = baris.skip(1).toList();
+
+    List<pw.Widget> sel(List<String> nilai, {bool kepala = false}) {
+      return [
+        for (var i = 0; i < judulKolom.length; i++)
+          pw.Padding(
+            padding: const pw.EdgeInsets.symmetric(
+              horizontal: 5,
+              vertical: 3,
+            ),
+            child: pw.Text(
+              i < nilai.length ? nilai[i] : '',
+              style: pw.TextStyle(
+                fontSize: 8.5,
+                fontWeight: kepala ? pw.FontWeight.bold : pw.FontWeight.normal,
+              ),
+            ),
+          ),
+      ];
+    }
+
+    return pw.Table(
+      border: pw.TableBorder.all(color: PdfColors.grey300, width: 0.5),
+      children: [
+        pw.TableRow(
+          decoration: const pw.BoxDecoration(color: PdfColors.blueGrey50),
+          children: sel(judulKolom, kepala: true),
+        ),
+        for (final item in isi) pw.TableRow(children: sel(item)),
+      ],
+    );
+  }
+
+  Future<void> _simpanFail(
+    Uint8List isi,
+    String nama,
+    String mime,
+  ) async {
+    await FlutterFileSaver().writeFileAsBytes(
+      fileName: nama,
+      bytes: isi,
+    );
+  }
+
+  String _waktuTeks() {
+    final sekarang = DateTime.now();
+
+    String dua(int angka) => angka.toString().padLeft(2, '0');
+
+    return '${sekarang.day}/${sekarang.month}/${sekarang.year} '
+        '${dua(sekarang.hour)}:${dua(sekarang.minute)}';
+  }
+}
+
+// ==========================================================
+// DIALOG EKSPOR
+// ==========================================================
+
+class _OpsiEkspor {
+  final String judul;
+  final String namaFile;
+  final bool pdf;
+  final List<_BagianLaporan> bagian;
+
+  const _OpsiEkspor({
+    required this.judul,
+    required this.namaFile,
+    required this.pdf,
+    required this.bagian,
+  });
+}
+
+class _BagianLaporan {
+  final String id;
+  final String judul;
+  final List<List<String>> baris;
+
+  const _BagianLaporan({
+    required this.id,
+    required this.judul,
+    required this.baris,
+  });
+}
+
+class _DialogEkspor extends StatefulWidget {
+  final bool khusus;
+  final String periode;
+  final List<_BagianLaporan> bagianTersedia;
+
+  const _DialogEkspor({
+    required this.khusus,
+    required this.periode,
+    required this.bagianTersedia,
+  });
+
+  @override
+  State<_DialogEkspor> createState() => _DialogEksporState();
+}
+
+class _DialogEksporState extends State<_DialogEkspor> {
+  late final TextEditingController _judul;
+  late final TextEditingController _namaFile;
+  late final Set<String> _dipilih;
+
+  bool _pdf = false;
+
+  @override
+  void initState() {
+    super.initState();
+
+    final sekarang = DateTime.now();
+
+    final tanggal = '${sekarang.year}-'
+        '${sekarang.month.toString().padLeft(2, '0')}-'
+        '${sekarang.day.toString().padLeft(2, '0')}';
+
+    _judul = TextEditingController(
+      text: widget.khusus ? 'Laporan Khusus Pustakoo' : 'Laporan Pustakoo',
+    );
+
+    _namaFile = TextEditingController(
+      text: widget.khusus
+          ? 'laporan-khusus-pustakoo-$tanggal'
+          : 'laporan-pustakoo-$tanggal',
+    );
+
+    _dipilih = widget.bagianTersedia.map((bagian) => bagian.id).toSet();
+  }
+
+  @override
+  void dispose() {
+    _judul.dispose();
+    _namaFile.dispose();
+    super.dispose();
+  }
+
+  void _pilihSemua(bool pilih) {
+    setState(() {
+      if (pilih) {
+        _dipilih.addAll(widget.bagianTersedia.map((bagian) => bagian.id));
+      } else {
+        _dipilih.clear();
+      }
+    });
+  }
+
+  void _kirim() {
+    final bagian = widget.bagianTersedia
+        .where((item) => _dipilih.contains(item.id))
+        .toList();
+
+    if (bagian.isEmpty) return;
+
+    Navigator.of(context).pop(
+      _OpsiEkspor(
+        judul: _judul.text.trim().isEmpty
+            ? 'Laporan Pustakoo'
+            : _judul.text.trim(),
+        namaFile: _namaFile.text.trim(),
+        pdf: _pdf,
+        bagian: bagian,
+      ),
+    );
+  }
+
+  InputDecoration _dekorasi(String petunjuk) {
+    return InputDecoration(
+      hintText: petunjuk,
+      isDense: true,
+      contentPadding: const EdgeInsets.symmetric(
+        horizontal: 14,
+        vertical: 14,
+      ),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(
+        widget.khusus ? 'Buat Laporan Khusus' : 'Unduh Laporan',
+        style: const TextStyle(
+          fontSize: 21,
+          fontWeight: FontWeight.bold,
+          color: GayaAdmin.biruTua,
+        ),
+      ),
+      content: SizedBox(
+        width: 480,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Judul laporan',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold,
+                  color: GayaAdmin.teksAbu,
+                ),
+              ),
+              const SizedBox(height: 7),
+              TextField(
+                controller: _judul,
+                style: const TextStyle(fontSize: 15),
+                decoration: _dekorasi('Laporan Pustakoo'),
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'Nama file',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold,
+                  color: GayaAdmin.teksAbu,
+                ),
+              ),
+              const SizedBox(height: 7),
+              TextField(
+                controller: _namaFile,
+                style: const TextStyle(fontSize: 15),
+                decoration: _dekorasi('laporan-pustakoo'),
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'Format',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold,
+                  color: GayaAdmin.teksAbu,
+                ),
+              ),
+              const SizedBox(height: 7),
+              Row(
+                children: [
+                  ChoiceChip(
+                    label: const Text('CSV'),
+                    selected: !_pdf,
+                    onSelected: (_) => setState(() => _pdf = false),
+                  ),
+                  const SizedBox(width: 10),
+                  ChoiceChip(
+                    label: const Text('PDF'),
+                    selected: _pdf,
+                    onSelected: (_) => setState(() => _pdf = true),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Periode: ${widget.periode}',
+                style: const TextStyle(
+                  fontSize: 13,
+                  color: GayaAdmin.teksAbu,
+                ),
+              ),
+              if (widget.khusus) ...[
+                const Divider(height: 26),
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Bagian laporan',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                          color: GayaAdmin.biruTua,
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => _pilihSemua(true),
+                      child: const Text('Pilih semua'),
+                    ),
+                    TextButton(
+                      onPressed: () => _pilihSemua(false),
+                      child: const Text('Kosongkan'),
+                    ),
+                  ],
+                ),
+                if (widget.bagianTersedia.isEmpty)
+                  const Text(
+                    'Belum ada data untuk diekspor.',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: GayaAdmin.teksAbu,
+                    ),
+                  )
+                else
+                  for (final bagian in widget.bagianTersedia)
+                    CheckboxListTile(
+                      value: _dipilih.contains(bagian.id),
+                      onChanged: (nilai) {
+                        setState(() {
+                          if (nilai == true) {
+                            _dipilih.add(bagian.id);
+                          } else {
+                            _dipilih.remove(bagian.id);
+                          }
+                        });
+                      },
+                      dense: false,
+                      contentPadding: EdgeInsets.zero,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      title: Text(
+                        bagian.judul,
+                        style: const TextStyle(fontSize: 14),
+                      ),
+                    ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Batal'),
+        ),
+        FilledButton.icon(
+          onPressed: widget.bagianTersedia.isEmpty ? null : _kirim,
+          icon: const Icon(Icons.download, size: 19),
+          label: const Text('Unduh'),
+        ),
+      ],
     );
   }
 }
