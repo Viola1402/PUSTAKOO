@@ -818,6 +818,10 @@ class PanelAktivitasTerbaru extends StatelessWidget {
   }
 }
 
+// ==========================================================
+// ITEM AKTIVITAS
+// ==========================================================
+
 class _ItemAktivitas extends StatelessWidget {
   final AktivitasDashboard item;
 
@@ -853,6 +857,42 @@ class _ItemAktivitas extends StatelessWidget {
     }
   }
 
+  // --------------------------------------------------------
+  // TAMPILAN IKON ATAU SAMPUL BUKU
+  // --------------------------------------------------------
+
+  Widget _tampilanIkon() {
+    if (item is AktivitasMembaca) {
+      final aktivitasMembaca = item as AktivitasMembaca;
+      final gambar = aktivitasMembaca.gambarSampul?.trim() ?? '';
+
+      if (gambar.isNotEmpty) {
+        return SampulCerita(
+          sumber: gambar,
+          lebar: 52,
+          tinggi: 62,
+          radius: BorderRadius.circular(9),
+          warnaLatar: const Color(0xFFE0F2FE),
+          warnaIkon: GayaAdmin.biru,
+        );
+      }
+    }
+
+    return Container(
+      width: 52,
+      height: 52,
+      decoration: BoxDecoration(
+        color: _warna.withOpacity(0.12),
+        borderRadius: BorderRadius.circular(11),
+      ),
+      child: Icon(
+        _ikon,
+        size: 24,
+        color: _warna,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -865,19 +905,7 @@ class _ItemAktivitas extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 42,
-            height: 42,
-            decoration: BoxDecoration(
-              color: _warna.withOpacity(0.12),
-              borderRadius: BorderRadius.circular(11),
-            ),
-            child: Icon(
-              _ikon,
-              size: 21,
-              color: _warna,
-            ),
-          ),
+          _tampilanIkon(),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
